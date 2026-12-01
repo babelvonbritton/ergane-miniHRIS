@@ -6,6 +6,7 @@ import {
   canDecideLeave,
   canManageAttendance,
   canManageEmployees,
+  canManagePayroll,
   isCLevel,
 } from "../src/lib/access";
 
@@ -13,6 +14,14 @@ test("C-Level, Director and HR may manage employees", () => {
   expect(canManageEmployees("C_LEVEL")).toBe(true);
   expect(canManageEmployees("DIRECTOR")).toBe(true);
   expect(canManageEmployees("HR")).toBe(true);
+});
+
+test("C-Level, Director and HR may manage payroll", () => {
+  expect(canManagePayroll("C_LEVEL")).toBe(true);
+  expect(canManagePayroll("DIRECTOR")).toBe(true);
+  expect(canManagePayroll("HR")).toBe(true);
+  expect(canManagePayroll("MANAGER")).toBe(false);
+  expect(canManagePayroll("EMPLOYEE")).toBe(false);
 });
 
 test("manager and employee may not manage employees", () => {

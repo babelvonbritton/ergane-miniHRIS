@@ -1,10 +1,13 @@
 import type {
   EmploymentStatus,
   LeaveStatus,
+  PayrollStatus,
+  Prisma,
   PrismaClient,
   Role,
 } from "@/generated/client";
 import type {
+  AllowanceInput,
   AttendanceInput,
   AttendanceRecord,
   AttendanceStore,
@@ -31,14 +34,26 @@ import type {
   LeaveTypeRecord,
   LeaveTypeStore,
   NewInvitation,
+  NewPayslip,
   NewUser,
   OfficeLocation,
+  PayrollRunRecord,
+  PayrollStore,
+  PayslipRecord,
   PositionRecord,
   PositionStore,
+  SalaryInput,
+  SalaryRecord,
+  SalaryStore,
   UserLookup,
   UserRecord,
 } from "./repositories";
 import { RecordNotFoundError } from "./repositories";
+import {
+  resolvePayrollSettings,
+  type PayrollSettings,
+  type PayslipBreakdown,
+} from "./payroll";
 
 export class PrismaUserRepository implements UserLookup {
   constructor(private readonly client: PrismaClient) {}
@@ -866,5 +881,347 @@ export class PrismaCompanyRepository implements CompanyStore {
       where: { id: companyId },
       select: { officeLat: true, officeLng: true, officeRadiusM: true },
     });
+  }
+
+  // Payroll settings live under Company.settings.payroll, merged
+  // over the defaults, so a company that never opened the
+  // settings page still pays on the standard formula.
+  async findPayrollSettings(companyId: string): Promise<PayrollSettings> {
+    const row = await this.client.company.findUnique({
+      where: { id: companyId },
+      select: { settings: true },
+    });
+    const settings =
+      typeof row?.settings === "object" && row.settings !== null
+        ? (row.settings as Record<string, unknown>).payroll
+        : null;
+    return resolvePayrollSettings(settings);
+  }
+
+  async updatePayrollSettings(
+    companyId: string,
+    settings: PayrollSettings,
+  ): Promise<void> {
+    const row = await this.client.company.findUnique({
+      where: { id: companyId },
+      select: { settings: true },
+    });
+    if (!row) throw new RecordNotFoundError("Company");
+    const current =
+      typeof row.settings === "object" && row.settings !== null
+        ? (row.settings as Record<string, unknown>)
+        : {};
+    await this.client.company.update({
+      where: { id: companyId },
+      data: {
+        settings: {
+          ...current,
+          payroll: settings,
+        } as Prisma.InputJsonValue,
+      },
+    });
+  }
+}
+
+const salarySelect = {
+  employeeId: true,
+  baseSalary: true,
+  allowances: true,
+  effectiveFrom: true,
+  employee: { select: { employeeCode: true, fullName: true } },
+} as const;
+
+type SalaryRow = {
+  employeeId: string;
+  baseSalary: number;
+  allowances: unknown;
+  effectiveFrom: Date;
+  employee: { employeeCode: string; fullName: string };
+};
+
+function toSalaryRecord(row: SalaryRow): SalaryRecord {
+  return {
+    employeeId: row.employeeId,
+    employeeCode: row.employee.employeeCode,
+    employeeName: row.employee.fullName,
+    baseSalary: row.baseSalary,
+    allowances: Array.isArray(row.allowances)
+      ? (row.allowances as AllowanceInput[])
+      : [],
+    effectiveFrom: row.effectiveFrom,
+  };
+}
+
+export class PrismaSalaryRepository implements SalaryStore {
+  constructor(private readonly client: PrismaClient) {}
+
+  async listByCompany(companyId: string): Promise<SalaryRecord[]> {
+    const rows = await this.client.employeeSalary.findMany({
+      where: { companyId },
+      select: salarySelect,
+      orderBy: { employee: { employeeCode: "asc" } },
+    });
+    return rows.map(toSalaryRecord);
+  }
+
+  async findByEmployee(
+    employeeId: string,
+    companyId: string,
+  ): Promise<SalaryRecord | null> {
+    const row = await this.client.employeeSalary.findFirst({
+      where: { employeeId, companyId },
+      select: salarySelect,
+    });
+    return row ? toSalaryRecord(row) : null;
+  }
+
+  async upsert(
+    employeeId: string,
+    companyId: string,
+    input: SalaryInput,
+  ): Promise<SalaryRecord> {
+    const employee = await this.client.employee.findFirst({
+      where: { id: employeeId, companyId },
+      select: { id: true },
+    });
+    if (!employee) throw new RecordNotFoundError("Employee");
+    const row = await this.client.employeeSalary.upsert({
+      where: { employeeId },
+      update: {
+        baseSalary: input.baseSalary,
+        allowances: input.allowances as Prisma.InputJsonValue,
+        effectiveFrom: input.effectiveFrom,
+      },
+      create: {
+        companyId,
+        employeeId,
+        baseSalary: input.baseSalary,
+        allowances: input.allowances as Prisma.InputJsonValue,
+        effectiveFrom: input.effectiveFrom,
+      },
+      select: salarySelect,
+    });
+    return toSalaryRecord(row);
+  }
+}
+
+const payrollRunSelect = {
+  id: true,
+  period: true,
+  status: true,
+  totalGross: true,
+  totalDeductions: true,
+  totalNet: true,
+  finalizedById: true,
+  finalizedAt: true,
+  createdAt: true,
+  _count: { select: { payslips: true } },
+} as const;
+
+type PayrollRunRow = {
+  id: string;
+  period: string;
+  status: PayrollStatus;
+  totalGross: number;
+  totalDeductions: number;
+  totalNet: number;
+  finalizedById: string | null;
+  finalizedAt: Date | null;
+  createdAt: Date;
+  _count: { payslips: number };
+};
+
+function toPayrollRunRecord(row: PayrollRunRow): PayrollRunRecord {
+  return {
+    id: row.id,
+    period: row.period,
+    status: row.status,
+    totalGross: row.totalGross,
+    totalDeductions: row.totalDeductions,
+    totalNet: row.totalNet,
+    payslipCount: row._count.payslips,
+    finalizedById: row.finalizedById,
+    finalizedAt: row.finalizedAt,
+    createdAt: row.createdAt,
+  };
+}
+
+const payslipSelect = {
+  id: true,
+  payrollRunId: true,
+  gross: true,
+  pph21: true,
+  bpjsKesehatan: true,
+  bpjsKetenagakerjaan: true,
+  net: true,
+  breakdown: true,
+  createdAt: true,
+  payrollRun: { select: { period: true, status: true } },
+  employee: { select: { id: true, employeeCode: true, fullName: true } },
+} as const;
+
+type PayslipRow = {
+  id: string;
+  payrollRunId: string;
+  gross: number;
+  pph21: number;
+  bpjsKesehatan: number;
+  bpjsKetenagakerjaan: number;
+  net: number;
+  breakdown: unknown;
+  createdAt: Date;
+  payrollRun: { period: string; status: PayrollStatus };
+  employee: { id: string; employeeCode: string; fullName: string };
+};
+
+function toPayslipRecord(row: PayslipRow): PayslipRecord {
+  return {
+    id: row.id,
+    payrollRunId: row.payrollRunId,
+    period: row.payrollRun.period,
+    runStatus: row.payrollRun.status,
+    employeeId: row.employee.id,
+    employeeCode: row.employee.employeeCode,
+    employeeName: row.employee.fullName,
+    gross: row.gross,
+    pph21: row.pph21,
+    bpjsKesehatan: row.bpjsKesehatan,
+    bpjsKetenagakerjaan: row.bpjsKetenagakerjaan,
+    net: row.net,
+    breakdown: row.breakdown as PayslipBreakdown,
+    createdAt: row.createdAt,
+  };
+}
+
+export class PrismaPayrollRepository implements PayrollStore {
+  constructor(private readonly client: PrismaClient) {}
+
+  async listRunsByCompany(companyId: string): Promise<PayrollRunRecord[]> {
+    const rows = await this.client.payrollRun.findMany({
+      where: { companyId },
+      select: payrollRunSelect,
+      orderBy: { period: "desc" },
+    });
+    return rows.map(toPayrollRunRecord);
+  }
+
+  async findRunById(
+    id: string,
+    companyId: string,
+  ): Promise<PayrollRunRecord | null> {
+    const row = await this.client.payrollRun.findFirst({
+      where: { id, companyId },
+      select: payrollRunSelect,
+    });
+    return row ? toPayrollRunRecord(row) : null;
+  }
+
+  async findRunByPeriod(
+    companyId: string,
+    period: string,
+  ): Promise<PayrollRunRecord | null> {
+    const row = await this.client.payrollRun.findFirst({
+      where: { companyId, period },
+      select: payrollRunSelect,
+    });
+    return row ? toPayrollRunRecord(row) : null;
+  }
+
+  // The run and its payslips are created in one transaction, so
+  // a failed payslip never leaves a half-built run behind.
+  async createRun(
+    companyId: string,
+    period: string,
+    createdById: string,
+    payslips: NewPayslip[],
+  ): Promise<PayrollRunRecord> {
+    const totalGross = payslips.reduce((sum, slip) => sum + slip.gross, 0);
+    const totalDeductions = payslips.reduce(
+      (sum, slip) =>
+        sum + slip.pph21 + slip.bpjsKesehatan + slip.bpjsKetenagakerjaan,
+      0,
+    );
+    const totalNet = payslips.reduce((sum, slip) => sum + slip.net, 0);
+    const run = await this.client.$transaction(async (tx) => {
+      const created = await tx.payrollRun.create({
+        data: {
+          companyId,
+          period,
+          status: "DRAFT",
+          totalGross,
+          totalDeductions,
+          totalNet,
+          createdById,
+          payslips: {
+            create: payslips.map((slip) => ({
+              employeeId: slip.employeeId,
+              gross: slip.gross,
+              pph21: slip.pph21,
+              bpjsKesehatan: slip.bpjsKesehatan,
+              bpjsKetenagakerjaan: slip.bpjsKetenagakerjaan,
+              net: slip.net,
+              breakdown: slip.breakdown as Prisma.InputJsonValue,
+            })),
+          },
+        },
+        select: payrollRunSelect,
+      });
+      return created;
+    });
+    return toPayrollRunRecord(run);
+  }
+
+  async finalizeRun(
+    id: string,
+    companyId: string,
+    finalizedById: string,
+  ): Promise<PayrollRunRecord> {
+    const existing = await this.findRunById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("PayrollRun");
+    const row = await this.client.payrollRun.update({
+      where: { id },
+      data: {
+        status: "FINALIZED",
+        finalizedById,
+        finalizedAt: new Date(),
+      },
+      select: payrollRunSelect,
+    });
+    return toPayrollRunRecord(row);
+  }
+
+  async listPayslipsByRun(
+    runId: string,
+    companyId: string,
+  ): Promise<PayslipRecord[]> {
+    const rows = await this.client.payslip.findMany({
+      where: { payrollRunId: runId, payrollRun: { companyId } },
+      select: payslipSelect,
+      orderBy: { employee: { employeeCode: "asc" } },
+    });
+    return rows.map(toPayslipRecord);
+  }
+
+  async listPayslipsByEmployee(
+    companyId: string,
+    employeeId: string,
+  ): Promise<PayslipRecord[]> {
+    const rows = await this.client.payslip.findMany({
+      where: { employeeId, payrollRun: { companyId } },
+      select: payslipSelect,
+      orderBy: { payrollRun: { period: "desc" } },
+    });
+    return rows.map(toPayslipRecord);
+  }
+
+  async findPayslipById(
+    id: string,
+    companyId: string,
+  ): Promise<PayslipRecord | null> {
+    const row = await this.client.payslip.findFirst({
+      where: { id, payrollRun: { companyId } },
+      select: payslipSelect,
+    });
+    return row ? toPayslipRecord(row) : null;
   }
 }

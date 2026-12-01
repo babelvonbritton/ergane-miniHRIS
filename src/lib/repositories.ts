@@ -2,9 +2,11 @@ import type {
   CheckInMethod,
   EmploymentStatus,
   LeaveStatus,
+  PayrollStatus,
   Prisma,
   Role,
 } from "@/generated/client";
+import type { PayrollSettings, PayslipBreakdown } from "./payroll";
 
 export type UserRecord = {
   id: string;
@@ -376,4 +378,117 @@ export type CompanyRecord = {
 export interface CompanyStore {
   findById(companyId: string): Promise<CompanyRecord | null>;
   findOffice(companyId: string): Promise<OfficeLocation | null>;
+  findPayrollSettings(companyId: string): Promise<PayrollSettings>;
+  updatePayrollSettings(
+    companyId: string,
+    settings: PayrollSettings,
+  ): Promise<void>;
+}
+
+export type AllowanceInput = {
+  name: string;
+  amount: number;
+};
+
+export type SalaryRecord = {
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  baseSalary: number;
+  allowances: AllowanceInput[];
+  effectiveFrom: Date;
+};
+
+export type SalaryInput = {
+  baseSalary: number;
+  allowances: AllowanceInput[];
+  effectiveFrom: Date;
+};
+
+export interface SalaryStore {
+  listByCompany(companyId: string): Promise<SalaryRecord[]>;
+  findByEmployee(
+    employeeId: string,
+    companyId: string,
+  ): Promise<SalaryRecord | null>;
+  upsert(
+    employeeId: string,
+    companyId: string,
+    input: SalaryInput,
+  ): Promise<SalaryRecord>;
+}
+
+export type PayrollRunRecord = {
+  id: string;
+  period: string;
+  status: PayrollStatus;
+  totalGross: number;
+  totalDeductions: number;
+  totalNet: number;
+  payslipCount: number;
+  finalizedById: string | null;
+  finalizedAt: Date | null;
+  createdAt: Date;
+};
+
+export type PayslipRecord = {
+  id: string;
+  payrollRunId: string;
+  period: string;
+  runStatus: PayrollStatus;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  gross: number;
+  pph21: number;
+  bpjsKesehatan: number;
+  bpjsKetenagakerjaan: number;
+  net: number;
+  breakdown: PayslipBreakdown;
+  createdAt: Date;
+};
+
+export type NewPayslip = {
+  employeeId: string;
+  gross: number;
+  pph21: number;
+  bpjsKesehatan: number;
+  bpjsKetenagakerjaan: number;
+  net: number;
+  breakdown: PayslipBreakdown;
+};
+
+export interface PayrollStore {
+  listRunsByCompany(companyId: string): Promise<PayrollRunRecord[]>;
+  findRunById(
+    id: string,
+    companyId: string,
+  ): Promise<PayrollRunRecord | null>;
+  findRunByPeriod(
+    companyId: string,
+    period: string,
+  ): Promise<PayrollRunRecord | null>;
+  createRun(
+    companyId: string,
+    period: string,
+    createdById: string,
+    payslips: NewPayslip[],
+  ): Promise<PayrollRunRecord>;
+  finalizeRun(
+    id: string,
+    companyId: string,
+    finalizedById: string,
+  ): Promise<PayrollRunRecord>;
+  listPayslipsByRun(
+    runId: string,
+    companyId: string,
+  ): Promise<PayslipRecord[]>;
+  listPayslipsByEmployee(
+    companyId: string,
+    employeeId: string,
+  ): Promise<PayslipRecord[]>;
+  findPayslipById(
+    id: string,
+    companyId: string,
+  ): Promise<PayslipRecord | null>;
 }

@@ -40,7 +40,7 @@ enum ComponentType {
 
 enum PayrollStatus {
   DRAFT
-  PAID
+  FINALIZED
 }
 
 enum PostingStatus {
@@ -69,6 +69,7 @@ model Company {
   attendance     AttendanceRecord[]
   leaveTypes     LeaveType[]
   leaveRequests  LeaveRequest[]
+  salaries       EmployeeSalary[]
   salaryComponents SalaryComponent[]
   payrollRuns    PayrollRun[]
   jobPostings    JobPosting[]
@@ -136,6 +137,7 @@ model Employee {
   position     Position           @relation(fields: [positionId], references: [id])
   status       EmploymentStatus   @default(ACTIVE)
   joinDate     DateTime
+  salary       EmployeeSalary?
   attendance   AttendanceRecord[]
   leaveRequests LeaveRequest[]
   payslips     Payslip[]
@@ -239,6 +241,21 @@ model LeaveRequest {
   @@index([employeeId])
 }
 
+model EmployeeSalary {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId    String   @unique
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  baseSalary    Int
+  allowances    Json
+  effectiveFrom DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([companyId])
+}
+
 model SalaryComponent {
   id        String        @id @default(cuid())
   companyId String
@@ -255,15 +272,20 @@ model SalaryComponent {
 }
 
 model PayrollRun {
-  id          String        @id @default(cuid())
-  companyId   String
-  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  period      String
-  status      PayrollStatus @default(DRAFT)
-  createdById String?
-  payslips    Payslip[]
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  id            String        @id @default(cuid())
+  companyId     String
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  period        String
+  status        PayrollStatus @default(DRAFT)
+  totalGross    Int           @default(0)
+  totalDeductions Int         @default(0)
+  totalNet      Int           @default(0)
+  createdById   String?
+  finalizedById String?
+  finalizedAt   DateTime?
+  payslips      Payslip[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   @@unique([companyId, period])
   @@index([companyId])
@@ -275,11 +297,11 @@ model Payslip {
   payrollRun             PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
   employeeId             String
   employee               Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  gross                  Decimal    @db.Decimal(19, 2)
-  pph21                  Decimal    @db.Decimal(19, 2)
-  bpjsKesehatan          Decimal    @db.Decimal(19, 2)
-  bpjsKetenagakerjaan    Decimal    @db.Decimal(19, 2)
-  net                    Decimal    @db.Decimal(19, 2)
+  gross                  Int
+  pph21                  Int
+  bpjsKesehatan          Int
+  bpjsKetenagakerjaan    Int
+  net                    Int
   breakdown              Json
   createdAt              DateTime   @default(now())
   updatedAt              DateTime   @updatedAt

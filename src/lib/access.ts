@@ -51,6 +51,13 @@ export function canManageAttendance(role: Role): boolean {
   return MANAGER_ROLES.includes(role);
 }
 
+// The same three roles manage payroll: HR runs it, Directors
+// and C-Level oversee it. Managers read runs and payslips but
+// never create, finalise or change a rate.
+export function canManagePayroll(role: Role): boolean {
+  return MANAGER_ROLES.includes(role);
+}
+
 // Leave decisions add the requester's manager: a manager approves
 // or rejects their own team's requests, alongside the three roles
 // that manage employees.

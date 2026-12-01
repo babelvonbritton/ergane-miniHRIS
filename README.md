@@ -219,6 +219,69 @@ user's company, and every mutation writes an `AuditLog` row.
   request is stored on the record itself (approvedById holds the
   decider, approve or reject) with updatedAt as the decision time.
 
+## Payroll
+
+- Money is integer rupiah (IDR has no cents). Every payroll
+  write is audit-logged.
+- Salary (`/app/payroll/salaries`): one current salary per
+  employee — base salary plus named allowances, effective from
+  a date. A run includes an employee only when their salary is
+  in effect for that period (effectiveFrom on or before the
+  last day of the period month). Employees without a salary are
+  skipped and named on the run page.
+- Runs (`/app/payroll`): pick a month and year; the run
+  generates one payslip per active employee with a salary in
+  effect. Totals are stored on the run. A run starts DRAFT and
+  is finalised once; a finalised run never changes — a
+  correction needs a new run. HR, Directors and C-Level create
+  and finalise runs; Managers read them; employees see only
+  their own payslips.
+- Payslip (`/app/payroll/payslip/[id]`): gross, each deduction
+  broken out, net, and a JSON breakdown that shows the working
+  (biaya jabatan, pension deduction, annualised net, PTKP,
+  PKP, annual tax) plus the employer contributions, which are
+  a company cost and never deducted from the employee.
+- Settings (`/app/payroll/settings`): the formula as data.
+  HR, Directors and C-Level change the rates; a change applies
+  only to runs created after it, never to an existing run.
+
+### How the numbers are computed
+
+- Gross = base salary + all allowances. The BPJS wage base is
+  base salary + fixed allowances; every allowance here is
+  treated as fixed.
+- PPh 21, monthly, by the progressive annualised method (not
+  the TER effective-average-rate method of PMK 168/2023, which
+  needs a PTKP-category table the app does not track):
+  biaya jabatan is 5% of gross, capped at Rp500.000/month;
+  the pension deduction is the employee JHT (2%) plus the
+  employee JP (1%, on the capped wage); the employee BPJS
+  Kesehatan share is NOT a PPh 21 deduction. Net monthly =
+  gross − biaya jabatan − pension deduction; annualised net =
+  net monthly × 12; PKP = max(0, annualised net − PTKP);
+  annual tax is the progressive brackets on PKP; monthly
+  PPh 21 = annual tax / 12. Every amount is rounded to the
+  nearest rupiah where it is computed.
+- PTKP is a single company-wide figure (TK/0, Rp54.000.000
+  per year) because the app does not track marital status or
+  dependents; a company that needs another figure overrides
+  it in Settings.
+- Tax brackets (UU HPP, annual PKP): 5% to Rp60.000.000,
+  15% to Rp250.000.000, 25% to Rp500.000.000, 30% to
+  Rp5.000.000.000, 35% above.
+- BPJS Kesehatan: 5% of the wage, capped at Rp12.000.000
+  (Perpres 64/2020) — employer 4%, employee 1%.
+- BPJS Ketenagakerjaan: JHT 5,7% (employer 3,7%, employee 2%,
+  no cap); JKK employer-only 0,24%–1,74% by risk level; JKM
+  employer-only 0,3%; JP 3% (employer 2%, employee 1%),
+  capped at Rp11.086.300 (SE B/1226/022026, from 1 March 2026).
+- Assumptions: the JKK default is 0,54% (risk level II)
+  until the company sets its own level. The JP cap is
+  re-set every March by the previous year's GDP growth, so
+  it is a setting, not a constant. No THR, overtime, loans
+  or other deductions exist yet: the only deductions are
+  PPh 21 and the employee BPJS shares.
+
 ## Controls
 
 - No native browser select, date or time picker is used anywhere.

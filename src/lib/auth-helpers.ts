@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import type { Session } from "next-auth";
 import { auth, type Role } from "@/auth";
-import { canManageEmployees } from "./access";
+import { canManageEmployees, canManagePayroll } from "./access";
 
 export async function requireSession(): Promise<Session> {
   const session = await auth();
@@ -31,5 +31,11 @@ export async function requireCompany(): Promise<CompanyContext> {
 export async function requireManageEmployees(): Promise<CompanyContext> {
   const context = await requireCompany();
   if (!canManageEmployees(context.role)) redirect("/app");
+  return context;
+}
+
+export async function requireManagePayroll(): Promise<CompanyContext> {
+  const context = await requireCompany();
+  if (!canManagePayroll(context.role)) redirect("/app");
   return context;
 }

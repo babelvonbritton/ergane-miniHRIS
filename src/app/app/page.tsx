@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/auth-helpers";
 import { getDashboardCounts } from "@/lib/dashboard";
 import { createPrismaClient } from "@/lib/prisma";
 import {
+  PrismaCompanyRepository,
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
   PrismaJobPostingRepository,
@@ -16,9 +17,17 @@ export default async function DashboardPage() {
   const session = await requireSession();
   const companyId = session.user.companyId;
   let counts: DashboardCounts | null = null;
+  let companyName: string | null = null;
   if (companyId) {
     await connection();
     const prisma = createPrismaClient();
+    try {
+      companyName =
+        (await new PrismaCompanyRepository(prisma).findById(companyId))
+          ?.name ?? null;
+    } catch {
+      companyName = null;
+    }
     try {
       counts = await getDashboardCounts(
         {
@@ -37,6 +46,9 @@ export default async function DashboardPage() {
     return (
       <div>
         <h1 className="text-2xl font-semibold">{t("title")}</h1>
+        {companyName && (
+          <p className="mt-1 text-lg font-medium">{companyName}</p>
+        )}
         <p className="mt-4 text-muted">{t("empty")}</p>
       </div>
     );
@@ -50,6 +62,9 @@ export default async function DashboardPage() {
   return (
     <div>
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
+      {companyName && (
+        <p className="mt-1 text-lg font-medium">{companyName}</p>
+      )}
       <dl className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((stat) => (
           <div
