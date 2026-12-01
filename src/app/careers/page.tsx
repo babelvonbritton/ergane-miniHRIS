@@ -32,8 +32,6 @@ export default async function CareersPage() {
     postings = await new PrismaJobPostingRepository(prisma).listPublished();
   } catch {
     postings = null;
-  } finally {
-    await prisma.$disconnect();
   }
   const shown = postings ?? FALLBACK_POSTINGS;
   return (

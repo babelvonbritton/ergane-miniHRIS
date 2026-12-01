@@ -16,7 +16,7 @@ export default function ErganeLockup({ className }: ErganeLockupProps) {
         alt=""
         width={854}
         height={319}
-        fetchPriority="high"
+        priority
         className="ergane-lockup-light h-auto w-full"
       />
       <Image
@@ -24,7 +24,7 @@ export default function ErganeLockup({ className }: ErganeLockupProps) {
         alt=""
         width={854}
         height={319}
-        fetchPriority="high"
+        priority
         className="ergane-lockup-dark h-auto w-full"
       />
     </span>

@@ -60,6 +60,23 @@ body {
   color: var(--foreground);
 }
 
+/* Theme changes crossfade instead of snapping. Color-only
+   transitions are short paint work; motion stays off entirely for
+   reduced-motion users. */
+@media (prefers-reduced-motion: no-preference) {
+  body {
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
+  }
+
+  body * {
+    transition-property: background-color, border-color, color;
+    transition-duration: 200ms;
+    transition-timing-function: ease;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

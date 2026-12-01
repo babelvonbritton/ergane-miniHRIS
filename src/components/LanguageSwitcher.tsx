@@ -27,7 +27,7 @@ export default function LanguageSwitcher() {
         aria-pressed={locale === "en"}
         disabled={isPending}
         onClick={() => handleClick("en")}
-        className="rounded-full px-2.5 py-1 text-sm aria-pressed:bg-button-primary aria-pressed:text-button-primary-text"
+        className="rounded-full px-2.5 py-1 text-sm transition-opacity disabled:opacity-50 aria-pressed:bg-button-primary aria-pressed:text-button-primary-text"
       >
         EN
       </button>
@@ -36,7 +36,7 @@ export default function LanguageSwitcher() {
         aria-pressed={locale === "id"}
         disabled={isPending}
         onClick={() => handleClick("id")}
-        className="rounded-full px-2.5 py-1 text-sm aria-pressed:bg-button-primary aria-pressed:text-button-primary-text"
+        className="rounded-full px-2.5 py-1 text-sm transition-opacity disabled:opacity-50 aria-pressed:bg-button-primary aria-pressed:text-button-primary-text"
       >
         ID
       </button>

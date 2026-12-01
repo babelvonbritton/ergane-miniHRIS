@@ -31,8 +31,6 @@ export default async function DashboardPage() {
       );
     } catch {
       counts = null;
-    } finally {
-      await prisma.$disconnect();
     }
   }
   if (!counts) {

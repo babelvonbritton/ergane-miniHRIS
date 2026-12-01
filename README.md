@@ -125,6 +125,9 @@ Never commit `.env.local`. Production values live in Vercel env vars.
    service link to `https://ergane.bvbritton.bond/terms` (public
    pages in this repo, in English and Indonesian).
 4. Create a Vercel project from the repo and set all env vars above.
+   Functions run in `sin1` (Singapore), matching Neon, set in
+   `vercel.json` — the Vercel default (`iad1`, US East) made every
+   query pay a cross-region round trip.
 5. Create a free Upstash Redis database and set
    `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (login rate
    limiting; optional, login works without it).
