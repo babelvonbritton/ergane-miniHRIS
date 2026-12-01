@@ -8,6 +8,8 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { signOutAction } from "@/lib/actions";
 import { requireSession } from "@/lib/auth-helpers";
 import { maskEmail } from "@/lib/mask-email";
+import { createPrismaClient } from "@/lib/prisma";
+import { PrismaCompanyRepository } from "@/lib/prisma-repositories";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await requireSession();
@@ -18,6 +20,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
   const initialCollapsed =
     cookieStore.get("ergane-sidebar")?.value === "collapsed";
+  const companyId = session.user.companyId;
+  const company = companyId
+    ? await new PrismaCompanyRepository(createPrismaClient()).findById(
+        companyId,
+      )
+    : null;
   const links = [
     { href: "/app", label: tNav("dashboard"), icon: "dashboard" as const },
     {
@@ -54,6 +62,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       header={
         <>
           <span className="me-auto flex min-w-0 items-center gap-2">
+            {company && (
+              <span className="max-w-40 truncate text-sm font-medium sm:max-w-64">
+                {company.name}
+              </span>
+            )}
             <span className="truncate text-sm text-muted">
               {maskEmail(session.user.email ?? "")}
             </span>

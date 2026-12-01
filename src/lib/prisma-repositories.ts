@@ -21,14 +21,19 @@ import type {
   AuditHistoryEntry,
   AuditLogReader,
   AuditLogWriter,
+  CompanyAuditEntry,
+  CompanyProfile,
+  CompanyProfileInput,
   CompanyRecord,
   CompanyStore,
+  CompanyUserRecord,
   DepartmentRecord,
   DepartmentStore,
   EmployeeFilters,
   EmployeeInput,
   EmployeeRecord,
   EmployeeStore,
+  EmployeeWithoutUser,
   ExpiredPosting,
   InvitationLookup,
   InvitationRecord,
@@ -71,12 +76,17 @@ import {
 export class PrismaUserRepository implements UserLookup {
   constructor(private readonly client: PrismaClient) {}
 
-  findById(
-    id: string,
-  ): Promise<{ id: string; name: string | null; email: string } | null> {
+  findById(id: string): Promise<UserRecord | null> {
     return this.client.user.findUnique({
       where: { id },
-      select: { id: true, name: true, email: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        companyId: true,
+        active: true,
+      },
     });
   }
 
@@ -86,11 +96,30 @@ export class PrismaUserRepository implements UserLookup {
       select: {
         id: true,
         email: true,
+        name: true,
         role: true,
         companyId: true,
         active: true,
       },
     });
+  }
+
+  async listByCompany(companyId: string): Promise<CompanyUserRecord[]> {
+    const rows = await this.client.user.findMany({
+      where: { companyId },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        active: true,
+        employee: {
+          select: { id: true, employeeCode: true, fullName: true },
+        },
+      },
+      orderBy: { email: "asc" },
+    });
+    return rows;
   }
 
   async create(input: NewUser): Promise<UserRecord> {
@@ -105,6 +134,7 @@ export class PrismaUserRepository implements UserLookup {
       select: {
         id: true,
         email: true,
+        name: true,
         role: true,
         companyId: true,
         active: true,
@@ -119,10 +149,30 @@ export class PrismaUserRepository implements UserLookup {
       data: { role },
     });
   }
+
+  async setActive(id: string, active: boolean): Promise<void> {
+    await this.client.user.update({
+      where: { id },
+      data: { active },
+    });
+  }
 }
 
 export class PrismaInvitationRepository implements InvitationLookup {
   constructor(private readonly client: PrismaClient) {}
+
+  findById(id: string): Promise<InvitationRecord | null> {
+    return this.client.invitation.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        companyId: true,
+        expiresAt: true,
+      },
+    });
+  }
 
   findValidByEmail(email: string): Promise<InvitationRecord | null> {
     return this.client.invitation.findFirst({
@@ -173,6 +223,30 @@ export class PrismaInvitationRepository implements InvitationLookup {
       data: { acceptedAt: new Date() },
     });
   }
+
+  // Pending invitations only: unaccepted and not yet expired,
+  // soonest to expire first.
+  async listByCompany(companyId: string): Promise<InvitationRecord[]> {
+    return this.client.invitation.findMany({
+      where: {
+        companyId,
+        acceptedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        companyId: true,
+        expiresAt: true,
+      },
+      orderBy: { expiresAt: "asc" },
+    });
+  }
+
+  async revoke(id: string): Promise<void> {
+    await this.client.invitation.delete({ where: { id } });
+  }
 }
 
 const employeeSelect = {
@@ -215,6 +289,14 @@ export class PrismaEmployeeRepository implements EmployeeStore {
           : {}),
       },
       select: employeeSelect,
+      orderBy: { fullName: "asc" },
+    });
+  }
+
+  listWithoutUser(companyId: string): Promise<EmployeeWithoutUser[]> {
+    return this.client.employee.findMany({
+      where: { companyId, userId: null },
+      select: { id: true, employeeCode: true, fullName: true },
       orderBy: { fullName: "asc" },
     });
   }
@@ -858,6 +940,33 @@ export class PrismaAuditLogRepository
     });
   }
 
+  // Keeps the newest `keep` entries (newest first, id as the
+  // tie-break for rows created in the same millisecond) and
+  // deletes the rest. Entries without a company are never
+  // purged: the cap is per company.
+  async purgeBeyondLimit(
+    companyId: string,
+    keep: number,
+  ): Promise<number> {
+    const total = await this.client.auditLog.count({
+      where: { companyId },
+    });
+    if (total <= keep) return 0;
+    const kept = await this.client.auditLog.findMany({
+      where: { companyId },
+      select: { id: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: keep,
+    });
+    const result = await this.client.auditLog.deleteMany({
+      where: {
+        companyId,
+        id: { notIn: kept.map((row) => row.id) },
+      },
+    });
+    return result.count;
+  }
+
   async listByEntity(
     entity: string,
     entityId: string,
@@ -881,8 +990,36 @@ export class PrismaAuditLogRepository
       createdAt: row.createdAt,
     }));
   }
-}
 
+  async listByCompany(
+    companyId: string,
+    limit: number,
+  ): Promise<CompanyAuditEntry[]> {
+    const rows = await this.client.auditLog.findMany({
+      where: { companyId },
+      select: {
+        actorId: true,
+        action: true,
+        entity: true,
+        entityId: true,
+        before: true,
+        after: true,
+        createdAt: true,
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit,
+    });
+    return rows.map((row) => ({
+      actorId: row.actorId,
+      action: row.action,
+      entity: row.entity,
+      entityId: row.entityId,
+      before: (row.before as CompanyAuditEntry["before"]) ?? null,
+      after: (row.after as CompanyAuditEntry["after"]) ?? null,
+      createdAt: row.createdAt,
+    }));
+  }
+}
 const leaveRequestSelect = {
   id: true,
   employeeId: true,
@@ -1240,6 +1377,13 @@ export class PrismaAttendanceRepository implements AttendanceStore {
 export class PrismaCompanyRepository implements CompanyStore {
   constructor(private readonly client: PrismaClient) {}
 
+  async listIds(): Promise<string[]> {
+    const rows = await this.client.company.findMany({
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
   findById(companyId: string): Promise<CompanyRecord | null> {
     return this.client.company.findUnique({
       where: { id: companyId },
@@ -1258,6 +1402,78 @@ export class PrismaCompanyRepository implements CompanyStore {
     return this.client.company.findUnique({
       where: { id: companyId },
       select: { officeLat: true, officeLng: true, officeRadiusM: true },
+    });
+  }
+
+  // The timezone lives under Company.settings.timezone, next to
+  // the payroll formula, so it needs no schema change.
+  private static timezoneFromSettings(
+    settings: unknown,
+  ): string | null {
+    if (typeof settings !== "object" || settings === null) return null;
+    const timezone = (settings as Record<string, unknown>).timezone;
+    return typeof timezone === "string" ? timezone : null;
+  }
+
+  async findProfile(companyId: string): Promise<CompanyProfile | null> {
+    const row = await this.client.company.findUnique({
+      where: { id: companyId },
+      select: {
+        id: true,
+        name: true,
+        employeeCodePrefix: true,
+        settings: true,
+        officeLat: true,
+        officeLng: true,
+        officeRadiusM: true,
+      },
+    });
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      employeeCodePrefix: row.employeeCodePrefix,
+      timezone: PrismaCompanyRepository.timezoneFromSettings(row.settings),
+      officeLat: row.officeLat,
+      officeLng: row.officeLng,
+      officeRadiusM: row.officeRadiusM,
+    };
+  }
+
+  async findTimezone(companyId: string): Promise<string | null> {
+    const row = await this.client.company.findUnique({
+      where: { id: companyId },
+      select: { settings: true },
+    });
+    if (!row) return null;
+    return PrismaCompanyRepository.timezoneFromSettings(row.settings);
+  }
+
+  async updateProfile(
+    companyId: string,
+    input: CompanyProfileInput,
+  ): Promise<void> {
+    const row = await this.client.company.findUnique({
+      where: { id: companyId },
+      select: { settings: true },
+    });
+    if (!row) throw new RecordNotFoundError("Company");
+    const current =
+      typeof row.settings === "object" && row.settings !== null
+        ? { ...(row.settings as Record<string, unknown>) }
+        : {};
+    if (input.timezone) current.timezone = input.timezone;
+    else delete current.timezone;
+    await this.client.company.update({
+      where: { id: companyId },
+      data: {
+        name: input.name,
+        employeeCodePrefix: input.employeeCodePrefix,
+        officeLat: input.officeLat,
+        officeLng: input.officeLng,
+        officeRadiusM: input.officeRadiusM,
+        settings: current as Prisma.InputJsonValue,
+      },
     });
   }
 

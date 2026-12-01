@@ -140,6 +140,7 @@ function makeDeps(overrides: {
       write: async (entry) => {
         audits.push(entry);
       },
+      purgeBeyondLimit: async () => 0,
     },
     storage: overrides.storage === undefined ? storage : overrides.storage,
   };

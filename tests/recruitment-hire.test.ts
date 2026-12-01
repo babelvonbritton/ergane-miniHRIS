@@ -35,6 +35,7 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
     employees: {
       countByCompany: async () => createdEmployees.length,
       listByCompany: async () => [],
+      listWithoutUser: async () => [],
       findById: async () => null,
       findByUserId: async () => null,
       findByCode: async () => null,
@@ -93,6 +94,7 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
       delete: async () => {},
     },
     companies: {
+      listIds: async () => ["c1"],
       findById: async () => ({
         id: "c1",
         name: "PT Contoh Sejahtera",
@@ -101,6 +103,19 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
         officeLng: null,
         officeRadiusM: 100,
       }),
+      findProfile: async () => ({
+        id: "c1",
+        name: "PT Contoh Sejahtera",
+        employeeCodePrefix: "EMP",
+        timezone: null,
+        officeLat: null,
+        officeLng: null,
+        officeRadiusM: 100,
+      }),
+      updateProfile: async () => {
+        throw new Error("must not update profile");
+      },
+      findTimezone: async () => null,
       findOffice: async () => null,
       findPayrollSettings: async () => {
         throw new Error("must not read payroll settings");
@@ -112,15 +127,21 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
     users: {
       findById: async () => null,
       findByEmail: async () => null,
+      listByCompany: async () => [],
       create: async () => {
         throw new Error("must not create user");
       },
       setRole: async () => {
         throw new Error("must not set role");
       },
+      setActive: async () => {
+        throw new Error("must not set active");
+      },
     },
     invitations: {
+      findById: async () => null,
       findValidByEmail: async () => null,
+      listByCompany: async () => [],
       create: async (input) => {
         const invitation: InvitationRecord = {
           id: "inv-new",
@@ -134,11 +155,13 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
       },
       updateRole: async () => {},
       accept: async () => {},
+      revoke: async () => {},
     },
     audit: {
       write: async (entry) => {
         auditEntries.push(entry);
       },
+      purgeBeyondLimit: async () => 0,
     },
     applicants: {
       listByPosting: async () => [],

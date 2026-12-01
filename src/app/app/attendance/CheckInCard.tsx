@@ -39,11 +39,13 @@ function CheckError({
 
 export default function CheckInCard({
   locale,
+  timeZone,
   linked,
   openCheckedInAt,
   lastCheckedOutAt,
 }: {
   locale: string;
+  timeZone: string;
   linked: boolean;
   openCheckedInAt: string | null;
   lastCheckedOutAt: string | null;
@@ -109,12 +111,12 @@ export default function CheckInCard({
       {checkedIn ? (
         <p className="font-medium">
           {t("checkedInAt")}{" "}
-          {formatTime(new Date(openCheckedInAt), locale)}
+          {formatTime(new Date(openCheckedInAt), locale, timeZone)}
         </p>
       ) : lastCheckedOutAt ? (
         <p className="font-medium">
           {t("checkedOutAt")}{" "}
-          {formatTime(new Date(lastCheckedOutAt), locale)}
+          {formatTime(new Date(lastCheckedOutAt), locale, timeZone)}
         </p>
       ) : (
         <p className="font-medium">{t("notYet")}</p>

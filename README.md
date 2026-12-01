@@ -383,6 +383,47 @@ user's company, and every mutation writes an `AuditLog` row.
   HR, Directors and C-Level change the rates; a change applies
   only to runs created after it, never to an existing run.
 
+## Settings
+
+- Company profile (`/app/settings`): the company name, shown in
+  the app header, in the settings page, and on the dashboard.
+  The employee-code prefix (1–10 characters A–Z or 0–9, stored
+  uppercase) applies to future employee codes only; existing
+  codes never change.
+- Company timezone: a hand-picked IANA zone stored under
+  `Company.settings.timezone`. Attendance times are displayed in
+  it; storage and check-in day boundaries stay UTC. Empty means
+  UTC.
+- Office location: paste a Google Maps link and the coordinates
+  are parsed out of it (`?q=` / `?query=` / `?ll=`, the
+  `/@lat,lng/` path segment, or the `!3dlat!4dlng` pair in
+  `data=`; a `maps.app.goo.gl` short link is resolved
+  server-side), or type the latitude, longitude, and radius in
+  metres (default 100) by hand. Clearing the coordinates removes
+  the office; GPS check-in without an office keeps returning
+  `noOffice`.
+- User management (`/app/settings/users`): every account in the
+  company (email, linked employee, role, active state) and every
+  pending invitation (email, role, expiry). Grant access to an
+  employee with no account — an invitation when they have no
+  account yet, a role change when they already have one in this
+  company. Change a role (both the current and the new role must
+  be assignable), deactivate or reactivate an account, revoke a
+  pending invitation. Nobody changes their own role or
+  deactivates themselves, and nobody grants a role above what
+  they may assign. Every change is audit-logged. All settings
+  pages need C-Level, Director, or HR.
+- Audit log (`/app/settings/audit-log`): the latest 100 entries,
+  newest first, with the actor's email and the time in the
+  company timezone; the profile page shows the latest 5. The
+  download returns the stored entries as NDJSON inside a ZIP
+  (`audit-log.ndjson`, deflated at level 9). The stored log is
+  capped at the latest 500 entries per company — no time-based
+  expiry — enforced by the daily cron that already purges
+  expired postings.
+- The app version on the profile page is read from
+  `package.json` at build time, never hardcoded.
+
 ### How the numbers are computed
 
 - Gross = base salary + all allowances. The BPJS wage base is
@@ -430,9 +471,9 @@ user's company, and every mutation writes an `AuditLog` row.
   `src/components/TimePicker.tsx` (custom popovers with a hidden
   input carrying the value). This is a standing rule for all future
   projects, not just Ergane.
-- The company timezone setting (a hand-picked IANA zone, defaulting
-  to the device zone, like Olaseena) comes with the Settings module;
-  until then, attendance times stay UTC wall times.
+- The company timezone setting (a hand-picked IANA zone, set in
+  Settings) is display-only for attendance times; storage and
+  check-in day boundaries stay UTC wall times.
 - The app shell (`src/components/AppShell.tsx`) keeps the sidebar
   pinned while the content scrolls (sticky, full height, its own
   scroll when the nav is long) and lets the user collapse it to

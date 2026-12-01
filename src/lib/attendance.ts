@@ -1,7 +1,6 @@
 // Pure helpers for attendance days. Day boundaries are UTC: the
-// company has no timezone setting yet (that comes with Settings),
-// so a check-in before 07:00 WIB lands on the previous UTC day.
-// Office hours fall after that, so the boundary is safe for now.
+// company timezone is display-only, so a check-in before 07:00
+// WIB still lands on the previous UTC day.
 
 export function dayRange(date: Date): { start: Date; end: Date } {
   const start = new Date(
@@ -15,20 +14,42 @@ export function toDateInput(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-// Times are stored and shown as UTC wall times until the company
-// timezone lands in Settings, so formatting pins timeZone: "UTC".
-export function formatTime(date: Date, locale: string): string {
+// Times are stored as UTC wall times. Formatting takes the
+// company timezone (default UTC when the company has none set),
+// so the same instant reads in the zone the company chose.
+export function formatTime(
+  date: Date,
+  locale: string,
+  timeZone = "UTC",
+): string {
   return new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-    timeZone: "UTC",
+    timeZone,
   }).format(date);
 }
 
-export function formatDate(date: Date, locale: string): string {
+export function formatDate(
+  date: Date,
+  locale: string,
+  timeZone = "UTC",
+): string {
   return new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
-    timeZone: "UTC",
+    timeZone,
+  }).format(date);
+}
+
+export function formatDateTime(
+  date: Date,
+  locale: string,
+  timeZone = "UTC",
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    hourCycle: "h23",
+    timeZone,
   }).format(date);
 }

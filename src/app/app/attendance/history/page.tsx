@@ -10,6 +10,7 @@ import { requireCompany } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAttendanceRepository,
+  PrismaCompanyRepository,
   PrismaEmployeeRepository,
 } from "@/lib/prisma-repositories";
 import DatePicker from "@/components/DatePicker";
@@ -28,6 +29,9 @@ export default async function Page({
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const attendance = new PrismaAttendanceRepository(client);
+  const timezone =
+    (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
+    "UTC";
   const manage = canManageAttendance(role);
   const own = await employees.findByUserId(userId, companyId);
   const date = params.date ?? toDateInput(new Date());
@@ -55,7 +59,11 @@ export default async function Page({
           {t("back")}
         </Link>
       </div>
-      <p className="mt-1 text-sm text-muted">{t("timesUtc")}</p>
+      <p className="mt-1 text-sm text-muted">
+        {timezone === "UTC"
+          ? t("timesUtc")
+          : t("timesInZone", { zone: timezone })}
+      </p>
 
       <form method="get" className="mt-6 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm font-medium">
@@ -111,10 +119,10 @@ export default async function Page({
                   </span>
                 </p>
                 <p className="text-sm text-muted">
-                  {t("checkedInAt")} {formatTime(record.checkedInAt, locale)}
+                  {t("checkedInAt")} {formatTime(record.checkedInAt, locale, timezone)}
                   {" · "}
                   {record.checkedOutAt
-                    ? `${t("checkedOutAt")} ${formatTime(record.checkedOutAt, locale)}`
+                    ? `${t("checkedOutAt")} ${formatTime(record.checkedOutAt, locale, timezone)}`
                     : t("notYet")}
                   {" · "}
                   {record.method === "GPS" ? t("gps") : t("web")}

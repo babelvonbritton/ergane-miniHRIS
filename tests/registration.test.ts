@@ -9,29 +9,43 @@ import type {
 
 function fakeUsers(records: UserRecord[]): UserLookup {
   return {
-    findById: async (id) => {
-      const found = records.find((record) => record.id === id);
-      return found
-        ? { id: found.id, name: null, email: found.email }
-        : null;
-    },
+    findById: async (id) =>
+      records.find((record) => record.id === id) ?? null,
     findByEmail: async (email) =>
       records.find((record) => record.email === email) ?? null,
+    listByCompany: async (companyId) =>
+      records
+        .filter((record) => record.companyId === companyId)
+        .map((record) => ({
+          id: record.id,
+          email: record.email,
+          name: null,
+          role: record.role,
+          active: record.active,
+          employee: null,
+        })),
     create: async () => {
       throw new Error("fake users cannot create");
     },
     setRole: async () => {
       throw new Error("fake users cannot set role");
     },
+    setActive: async () => {
+      throw new Error("fake users cannot set active");
+    },
   };
 }
 
 function fakeInvitations(records: InvitationRecord[]): InvitationLookup {
   return {
+    findById: async (id) =>
+      records.find((record) => record.id === id) ?? null,
     findValidByEmail: async (email) =>
       records.find(
         (record) => record.email === email && record.expiresAt > new Date(),
       ) ?? null,
+    listByCompany: async (companyId) =>
+      records.filter((record) => record.companyId === companyId),
     create: async () => {
       throw new Error("fake invitations cannot create");
     },
@@ -39,12 +53,16 @@ function fakeInvitations(records: InvitationRecord[]): InvitationLookup {
       throw new Error("fake invitations cannot update");
     },
     accept: async () => {},
+    revoke: async () => {
+      throw new Error("fake invitations cannot revoke");
+    },
   };
 }
 
 const activeUser: UserRecord = {
   id: "u1",
   email: "ana@example.id",
+  name: null,
   role: "HR",
   companyId: "c1",
   active: true,

@@ -1,0 +1,54 @@
+// Audit-log download: the company's stored audit entries as
+// NDJSON (one JSON object per line, newest first) inside a ZIP
+// with a single audit-log.ndjson entry, deflated at level 9.
+// Same gate as the settings pages, company-scoped.
+import { auth } from "@/auth";
+import { canManageEmployees } from "@/lib/access";
+import { AUDIT_LOG_RETENTION } from "@/lib/audit-purge";
+import { createPrismaClient } from "@/lib/prisma";
+import { PrismaAuditLogRepository } from "@/lib/prisma-repositories";
+import { createZip } from "@/lib/zip";
+
+export async function GET(): Promise<Response> {
+  const session = await auth();
+  if (!session) return new Response("Unauthorized", { status: 401 });
+  const companyId = session.user.companyId;
+  if (!companyId) return new Response("Unauthorized", { status: 401 });
+  if (!canManageEmployees(session.user.role)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const client = createPrismaClient();
+  const audit = new PrismaAuditLogRepository(client);
+  const entries = await audit.listByCompany(
+    companyId,
+    AUDIT_LOG_RETENTION,
+  );
+  const ndjson = entries
+    .map((entry) =>
+      JSON.stringify({
+        actorId: entry.actorId,
+        action: entry.action,
+        entity: entry.entity,
+        entityId: entry.entityId,
+        before: entry.before,
+        after: entry.after,
+        createdAt: new Date(entry.createdAt).toISOString(),
+      }),
+    )
+    .join("\n");
+  const zip = createZip([
+    {
+      name: "audit-log.ndjson",
+      data: Buffer.from(ndjson ? `${ndjson}\n` : "", "utf-8"),
+    },
+  ]);
+  const date = new Date().toISOString().slice(0, 10);
+  return new Response(new Uint8Array(zip), {
+    headers: {
+      "Content-Type": "application/zip",
+      "Content-Disposition": `attachment; filename="ergane-audit-log-${date}.zip"`,
+      "Cache-Control": "private, no-cache",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}

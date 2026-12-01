@@ -16,10 +16,12 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
     users: {
       findById: async () => null,
       findByEmail: async () => null,
+      listByCompany: async () => [],
       create: async (input) => {
         const user: UserRecord = {
           id: "u1",
           email: input.email,
+          name: null,
           role: input.role,
           companyId: input.companyId,
           active: true,
@@ -28,8 +30,10 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
         return user;
       },
       setRole: async () => {},
+      setActive: async () => {},
     },
     invitations: {
+      findById: async () => null,
       findValidByEmail: async () => ({
         id: "inv1",
         email: "andi@contoh.id",
@@ -37,6 +41,7 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
         companyId: "c1",
         expiresAt: new Date("2030-01-01"),
       }),
+      listByCompany: async () => [],
       create: async (input) => {
         const invitation: InvitationRecord = {
           id: "inv-new",
@@ -54,6 +59,7 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
       accept: async (id) => {
         accepted.push(id);
       },
+      revoke: async () => {},
     },
     employees: {
       findByEmail: async () => ({ id: "e1" }),
@@ -70,6 +76,7 @@ test("an existing user is returned without creating anything", async () => {
   const existing: UserRecord = {
     id: "u0",
     email: "andi@contoh.id",
+    name: null,
     role: "EMPLOYEE",
     companyId: "c1",
     active: true,
@@ -78,11 +85,15 @@ test("an existing user is returned without creating anything", async () => {
     users: {
       findById: async () => null,
       findByEmail: async () => existing,
+      listByCompany: async () => [],
       create: async () => {
         throw new Error("must not create");
       },
       setRole: async () => {
         throw new Error("must not set role");
+      },
+      setActive: async () => {
+        throw new Error("must not set active");
       },
     },
   });
@@ -104,7 +115,9 @@ test("a valid invitation creates the user with its role and company, accepts it,
 test("no invitation means no user is created", async () => {
   const { deps, created } = makeDeps({
     invitations: {
+      findById: async () => null,
       findValidByEmail: async () => null,
+      listByCompany: async () => [],
       create: async () => {
         throw new Error("must not create");
       },
@@ -112,6 +125,7 @@ test("no invitation means no user is created", async () => {
         throw new Error("must not update");
       },
       accept: async () => {},
+      revoke: async () => {},
     },
   });
   expect(await acceptInvitation(deps, "andi@contoh.id")).toBeNull();
@@ -136,7 +150,9 @@ test("an invitation without a matching employee still creates the user", async (
 test("granting a role with no invitation creates one that lasts 30 days", async () => {
   const { deps, granted, roleUpdates } = makeDeps({
     invitations: {
+      findById: async () => null,
       findValidByEmail: async () => null,
+      listByCompany: async () => [],
       create: async (input) => {
         const invitation: InvitationRecord = {
           id: "inv-new",
@@ -152,6 +168,7 @@ test("granting a role with no invitation creates one that lasts 30 days", async 
         roleUpdates.push({ id, role });
       },
       accept: async () => {},
+      revoke: async () => {},
     },
   });
   const before = Date.now();

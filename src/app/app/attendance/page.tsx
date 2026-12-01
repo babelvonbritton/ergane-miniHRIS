@@ -6,6 +6,7 @@ import { requireCompany } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAttendanceRepository,
+  PrismaCompanyRepository,
   PrismaEmployeeRepository,
 } from "@/lib/prisma-repositories";
 import CheckInCard from "./CheckInCard";
@@ -17,6 +18,9 @@ export default async function Page() {
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const attendance = new PrismaAttendanceRepository(client);
+  const timezone =
+    (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
+    "UTC";
   const { start, end } = dayRange(new Date());
   const own = await employees.findByUserId(userId, companyId);
   const manage = canManageAttendance(role);
@@ -44,14 +48,19 @@ export default async function Page() {
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h1 className="text-2xl font-semibold">{t("title")}</h1>
         <span className="text-sm text-muted">
-          {formatDate(new Date(), locale)}
+          {formatDate(new Date(), locale, timezone)}
         </span>
       </div>
-      <p className="mt-1 text-sm text-muted">{t("timesUtc")}</p>
+      <p className="mt-1 text-sm text-muted">
+        {timezone === "UTC"
+          ? t("timesUtc")
+          : t("timesInZone", { zone: timezone })}
+      </p>
 
       <section className="mt-6" aria-label={t("yourStatus")}>
         <CheckInCard
           locale={locale}
+          timeZone={timezone}
           linked={own !== null}
           openCheckedInAt={open?.checkedInAt.toISOString() ?? null}
           lastCheckedOutAt={lastDone?.checkedOutAt?.toISOString() ?? null}
@@ -90,11 +99,11 @@ export default async function Page() {
                     {current ? (
                       <span className="shrink-0 rounded-full bg-status-active/15 px-3 py-1 text-sm text-status-active">
                         {t("inOffice")} ·{" "}
-                        {formatTime(current.checkedInAt, locale)}
+                        {formatTime(current.checkedInAt, locale, timezone)}
                       </span>
                     ) : done ? (
                       <span className="shrink-0 rounded-full bg-surface-muted px-3 py-1 text-sm text-muted">
-                        {t("out")} · {formatTime(done.checkedOutAt!, locale)}
+                        {t("out")} · {formatTime(done.checkedOutAt!, locale, timezone)}
                       </span>
                     ) : (
                       <span className="shrink-0 rounded-full bg-surface-muted px-3 py-1 text-sm text-muted">

@@ -12,6 +12,7 @@ import type { PayrollSettings, PayslipBreakdown } from "./payroll";
 export type UserRecord = {
   id: string;
   email: string;
+  name: string | null;
   role: Role;
   companyId: string | null;
   active: boolean;
@@ -25,11 +26,26 @@ export type NewUser = {
 };
 
 export interface UserLookup {
-  findById(id: string): Promise<{ id: string; name: string | null; email: string } | null>;
+  findById(id: string): Promise<UserRecord | null>;
   findByEmail(email: string): Promise<UserRecord | null>;
+  listByCompany(companyId: string): Promise<CompanyUserRecord[]>;
   create(input: NewUser): Promise<UserRecord>;
   setRole(id: string, role: Role): Promise<void>;
+  setActive(id: string, active: boolean): Promise<void>;
 }
+
+export type CompanyUserRecord = {
+  id: string;
+  email: string;
+  name: string | null;
+  role: Role;
+  active: boolean;
+  employee: {
+    id: string;
+    employeeCode: string;
+    fullName: string;
+  } | null;
+};
 
 export type InvitationRecord = {
   id: string;
@@ -48,10 +64,13 @@ export type NewInvitation = {
 };
 
 export interface InvitationLookup {
+  findById(id: string): Promise<InvitationRecord | null>;
   findValidByEmail(email: string): Promise<InvitationRecord | null>;
+  listByCompany(companyId: string): Promise<InvitationRecord[]>;
   create(input: NewInvitation): Promise<InvitationRecord>;
   updateRole(id: string, role: Role, expiresAt: Date): Promise<void>;
   accept(id: string): Promise<void>;
+  revoke(id: string): Promise<void>;
 }
 
 // Thrown by repository mutations when the record is missing or
@@ -64,12 +83,20 @@ export class RecordNotFoundError extends Error {
   }
 }
 
+export type EmployeeWithoutUser = {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+};
+
 export interface EmployeeStore {
   countByCompany(companyId: string): Promise<number>;
   listByCompany(
     companyId: string,
     filters: EmployeeFilters,
   ): Promise<EmployeeRecord[]>;
+  // Employees with no linked account: the grant-access picker.
+  listWithoutUser(companyId: string): Promise<EmployeeWithoutUser[]>;
   findById(id: string, companyId: string): Promise<EmployeeRecord | null>;
   findByUserId(
     userId: string,
@@ -447,6 +474,10 @@ export type AuditEntry = {
 
 export interface AuditLogWriter {
   write(entry: AuditEntry): Promise<void>;
+  // Deletes all but the newest `keep` entries for the company and
+  // returns how many were deleted. The stored log is capped, not
+  // expired: the daily cron calls this with the retention cap.
+  purgeBeyondLimit(companyId: string, keep: number): Promise<number>;
 }
 
 export type AuditHistoryEntry = {
@@ -457,11 +488,20 @@ export type AuditHistoryEntry = {
   createdAt: Date;
 };
 
+export type CompanyAuditEntry = AuditHistoryEntry & {
+  entity: string;
+  entityId: string;
+};
+
 export interface AuditLogReader {
   listByEntity(
     entity: string,
     entityId: string,
   ): Promise<AuditHistoryEntry[]>;
+  listByCompany(
+    companyId: string,
+    limit: number,
+  ): Promise<CompanyAuditEntry[]>;
 }
 
 export type AttendanceRecord = {
@@ -530,8 +570,34 @@ export type CompanyRecord = {
   officeRadiusM: number | null;
 };
 
+export type CompanyProfile = {
+  id: string;
+  name: string;
+  employeeCodePrefix: string;
+  timezone: string | null;
+  officeLat: number | null;
+  officeLng: number | null;
+  officeRadiusM: number | null;
+};
+
+export type CompanyProfileInput = {
+  name: string;
+  timezone: string | null;
+  employeeCodePrefix: string;
+  officeLat: number | null;
+  officeLng: number | null;
+  officeRadiusM: number | null;
+};
+
 export interface CompanyStore {
+  listIds(): Promise<string[]>;
   findById(companyId: string): Promise<CompanyRecord | null>;
+  findProfile(companyId: string): Promise<CompanyProfile | null>;
+  updateProfile(
+    companyId: string,
+    input: CompanyProfileInput,
+  ): Promise<void>;
+  findTimezone(companyId: string): Promise<string | null>;
   findOffice(companyId: string): Promise<OfficeLocation | null>;
   findPayrollSettings(companyId: string): Promise<PayrollSettings>;
   updatePayrollSettings(
