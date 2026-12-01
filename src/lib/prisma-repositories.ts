@@ -1,4 +1,4 @@
-import type { EmploymentStatus, PrismaClient } from "@/generated/client";
+import type { EmploymentStatus, LeaveStatus, PrismaClient } from "@/generated/client";
 import type {
   AttendanceInput,
   AttendanceRecord,
@@ -17,7 +17,14 @@ import type {
   InvitationRecord,
   JobPostingRecord,
   JobPostingStore,
+  LeaveFilters,
+  LeaveRequestInput,
+  LeaveRequestRecord,
   LeaveRequestStore,
+  LeaveStore,
+  LeaveTypeDetails,
+  LeaveTypeRecord,
+  LeaveTypeStore,
   NewUser,
   OfficeLocation,
   PositionRecord,
@@ -29,6 +36,15 @@ import { RecordNotFoundError } from "./repositories";
 
 export class PrismaUserRepository implements UserLookup {
   constructor(private readonly client: PrismaClient) {}
+
+  findById(
+    id: string,
+  ): Promise<{ id: string; name: string | null; email: string } | null> {
+    return this.client.user.findUnique({
+      where: { id },
+      select: { id: true, name: true, email: true },
+    });
+  }
 
   findByEmail(email: string): Promise<UserRecord | null> {
     return this.client.user.findUnique({
@@ -428,6 +444,221 @@ export class PrismaAuditLogRepository implements AuditLogWriter {
         after: entry.after ?? undefined,
       },
     });
+  }
+}
+
+const leaveRequestSelect = {
+  id: true,
+  employeeId: true,
+  leaveTypeId: true,
+  startDate: true,
+  endDate: true,
+  reason: true,
+  status: true,
+  approvedById: true,
+  recordedById: true,
+  recordedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  employee: { select: { employeeCode: true, fullName: true } },
+  leaveType: { select: { name: true } },
+} as const;
+
+type LeaveRequestRow = {
+  id: string;
+  employeeId: string;
+  leaveTypeId: string;
+  startDate: Date;
+  endDate: Date;
+  reason: string | null;
+  status: LeaveStatus;
+  approvedById: string | null;
+  recordedById: string | null;
+  recordedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  employee: { employeeCode: string; fullName: string };
+  leaveType: { name: string };
+};
+
+function toLeaveRequestRecord(row: LeaveRequestRow): LeaveRequestRecord {
+  return {
+    id: row.id,
+    employeeId: row.employeeId,
+    employeeCode: row.employee.employeeCode,
+    employeeName: row.employee.fullName,
+    leaveTypeId: row.leaveTypeId,
+    leaveTypeName: row.leaveType.name,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    reason: row.reason,
+    status: row.status,
+    approvedById: row.approvedById,
+    recordedById: row.recordedById,
+    recordedAt: row.recordedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export class PrismaLeaveRepository implements LeaveStore {
+  constructor(private readonly client: PrismaClient) {}
+
+  async listByCompany(
+    companyId: string,
+    filters: LeaveFilters,
+  ): Promise<LeaveRequestRecord[]> {
+    const rows = await this.client.leaveRequest.findMany({
+      where: {
+        companyId,
+        status: filters.status,
+        employeeId: filters.employeeId,
+      },
+      select: leaveRequestSelect,
+      orderBy: { startDate: "desc" },
+    });
+    return rows.map(toLeaveRequestRecord);
+  }
+
+  async listByEmployee(
+    companyId: string,
+    employeeId: string,
+  ): Promise<LeaveRequestRecord[]> {
+    const rows = await this.client.leaveRequest.findMany({
+      where: { companyId, employeeId },
+      select: leaveRequestSelect,
+      orderBy: { startDate: "desc" },
+    });
+    return rows.map(toLeaveRequestRecord);
+  }
+
+  async findById(
+    id: string,
+    companyId: string,
+  ): Promise<LeaveRequestRecord | null> {
+    const row = await this.client.leaveRequest.findFirst({
+      where: { id, companyId },
+      select: leaveRequestSelect,
+    });
+    return row ? toLeaveRequestRecord(row) : null;
+  }
+
+  async create(
+    companyId: string,
+    input: LeaveRequestInput,
+  ): Promise<LeaveRequestRecord> {
+    const row = await this.client.leaveRequest.create({
+      data: { companyId, ...input },
+      select: leaveRequestSelect,
+    });
+    return toLeaveRequestRecord(row);
+  }
+
+  async decide(
+    id: string,
+    companyId: string,
+    status: LeaveStatus,
+    approvedById: string,
+  ): Promise<LeaveRequestRecord> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("LeaveRequest");
+    const row = await this.client.leaveRequest.update({
+      where: { id },
+      data: { status, approvedById },
+      select: leaveRequestSelect,
+    });
+    return toLeaveRequestRecord(row);
+  }
+
+  // Cancelling keeps the record: the request stays visible as
+  // CANCELLED, so the history and the audit trail stay complete.
+  async cancel(
+    id: string,
+    companyId: string,
+  ): Promise<LeaveRequestRecord> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("LeaveRequest");
+    const row = await this.client.leaveRequest.update({
+      where: { id },
+      data: { status: "CANCELLED" },
+      select: leaveRequestSelect,
+    });
+    return toLeaveRequestRecord(row);
+  }
+}
+
+export class PrismaLeaveTypeRepository implements LeaveTypeStore {
+  constructor(private readonly client: PrismaClient) {}
+
+  async listByCompany(companyId: string): Promise<LeaveTypeRecord[]> {
+    const rows = await this.client.leaveType.findMany({
+      where: { companyId },
+      select: {
+        id: true,
+        name: true,
+        defaultDays: true,
+        _count: { select: { requests: true } },
+      },
+      orderBy: { name: "asc" },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      defaultDays: row.defaultDays,
+      requestCount: row._count.requests,
+    }));
+  }
+
+  findById(
+    id: string,
+    companyId: string,
+  ): Promise<LeaveTypeDetails | null> {
+    return this.client.leaveType.findFirst({
+      where: { id, companyId },
+      select: { id: true, name: true, defaultDays: true },
+    });
+  }
+
+  findByName(
+    companyId: string,
+    name: string,
+  ): Promise<{ id: string } | null> {
+    return this.client.leaveType.findFirst({
+      where: { companyId, name },
+      select: { id: true },
+    });
+  }
+
+  create(
+    companyId: string,
+    name: string,
+    defaultDays: number,
+  ): Promise<LeaveTypeDetails> {
+    return this.client.leaveType.create({
+      data: { companyId, name, defaultDays },
+      select: { id: true, name: true, defaultDays: true },
+    });
+  }
+
+  async update(
+    id: string,
+    companyId: string,
+    name: string,
+    defaultDays: number,
+  ): Promise<LeaveTypeDetails> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("LeaveType");
+    return this.client.leaveType.update({
+      where: { id },
+      data: { name, defaultDays },
+      select: { id: true, name: true, defaultDays: true },
+    });
+  }
+
+  async delete(id: string, companyId: string): Promise<void> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("LeaveType");
+    await this.client.leaveType.delete({ where: { id } });
   }
 }
 

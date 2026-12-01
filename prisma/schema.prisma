@@ -30,6 +30,7 @@ enum LeaveStatus {
   PENDING
   APPROVED
   REJECTED
+  CANCELLED
 }
 
 enum ComponentType {
@@ -233,6 +234,8 @@ model LeaveRequest {
   updatedAt    DateTime     @updatedAt
 
   @@index([companyId])
+  @@index([companyId, status])
+  @@index([companyId, employeeId, startDate])
   @@index([employeeId])
 }
 

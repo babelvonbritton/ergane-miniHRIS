@@ -8,6 +8,7 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
   const linked: { id: string; userId: string }[] = [];
   const deps: InvitationDeps = {
     users: {
+      findById: async () => null,
       findByEmail: async () => null,
       create: async (input) => {
         const user: UserRecord = {
@@ -54,6 +55,7 @@ test("an existing user is returned without creating anything", async () => {
   };
   const { deps, created, accepted } = makeDeps({
     users: {
+      findById: async () => null,
       findByEmail: async () => existing,
       create: async () => {
         throw new Error("must not create");

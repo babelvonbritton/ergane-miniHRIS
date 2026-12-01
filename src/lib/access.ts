@@ -25,6 +25,13 @@ export function canManageAttendance(role: Role): boolean {
   return MANAGER_ROLES.includes(role);
 }
 
+// Leave decisions add the requester's manager: a manager approves
+// or rejects their own team's requests, alongside the three roles
+// that manage employees.
+export function canDecideLeave(role: Role): boolean {
+  return role === "MANAGER" || MANAGER_ROLES.includes(role);
+}
+
 // Directors are hard-scoped to their own company: every repository
 // call takes the caller's companyId, and there is no cross-company
 // read path anywhere in the app. A Director can never see another

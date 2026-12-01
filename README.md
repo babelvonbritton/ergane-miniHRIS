@@ -171,6 +171,36 @@ user's company, and every mutation writes an `AuditLog` row.
 - GPS spoofing cannot be fully stopped from a web app: the coords
   and accuracy are recorded with the check-in for the audit trail.
 
+## Leave
+
+- List (`/app/leave`): the signed-in employee sees their own
+  requests. Managers (Manager, HR, Director, C-Level) see all of
+  the company's requests, with status and employee filters.
+- Request (`/app/leave/new`): leave type, start and end dates, and
+  an optional reason. Any signed-in employee with a linked Employee
+  row may request for themselves; HR, Directors and C-Level may
+  also record a request on behalf of an employee, and the record
+  notes who recorded it and when.
+- Detail (`/app/leave/[id]`): dates, type, reason, status, who
+  recorded it, and who decided it and when. Managers approve or
+  reject while the request is PENDING. The requester (or HR) may
+  cancel a PENDING request; cancelling keeps the record as
+  CANCELLED, so the history stays complete. Every write is
+  audit-logged.
+- Leave types (`/app/leave/types`): HR, Directors and C-Level
+  create, rename and change the default days any time; a type can
+  only be deleted while no request uses it. The seed provides three
+  types (Cuti Tahunan 12 days, Cuti Sakit 10, Izin Keperluan
+  Pribadi 3).
+- Leave dates are calendar dates stored as UTC midnight, the same
+  convention as joinDate and the attendance module's UTC wall
+  times, until the company timezone setting lands in Settings.
+- Leave balances are not tracked yet: a type's defaultDays is the
+  type's default yearly entitlement, shown on the types page, and
+  no per-employee remaining balance is computed. Who decided a
+  request is stored on the record itself (approvedById holds the
+  decider, approve or reject) with updatedAt as the decision time.
+
 ## Controls
 
 - No native browser select, date or time picker is used anywhere.

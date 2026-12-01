@@ -9,6 +9,12 @@ import type {
 
 function fakeUsers(records: UserRecord[]): UserLookup {
   return {
+    findById: async (id) => {
+      const found = records.find((record) => record.id === id);
+      return found
+        ? { id: found.id, name: null, email: found.email }
+        : null;
+    },
     findByEmail: async (email) =>
       records.find((record) => record.email === email) ?? null,
     create: async () => {

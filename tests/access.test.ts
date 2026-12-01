@@ -1,6 +1,7 @@
 import { test, expect } from "vitest";
 import {
   canChangeRoles,
+  canDecideLeave,
   canManageAttendance,
   canManageEmployees,
   isCLevel,
@@ -23,6 +24,14 @@ test("C-Level, Director and HR may manage attendance", () => {
   expect(canManageAttendance("HR")).toBe(true);
   expect(canManageAttendance("MANAGER")).toBe(false);
   expect(canManageAttendance("EMPLOYEE")).toBe(false);
+});
+
+test("manager, C-Level, Director and HR may decide leave", () => {
+  expect(canDecideLeave("MANAGER")).toBe(true);
+  expect(canDecideLeave("C_LEVEL")).toBe(true);
+  expect(canDecideLeave("DIRECTOR")).toBe(true);
+  expect(canDecideLeave("HR")).toBe(true);
+  expect(canDecideLeave("EMPLOYEE")).toBe(false);
 });
 
 test("only C-Level is C-Level", () => {

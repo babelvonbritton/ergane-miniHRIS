@@ -1,6 +1,7 @@
 import type {
   CheckInMethod,
   EmploymentStatus,
+  LeaveStatus,
   Prisma,
   Role,
 } from "@/generated/client";
@@ -21,6 +22,7 @@ export type NewUser = {
 };
 
 export interface UserLookup {
+  findById(id: string): Promise<{ id: string; name: string | null; email: string } | null>;
   findByEmail(email: string): Promise<UserRecord | null>;
   create(input: NewUser): Promise<UserRecord>;
 }
@@ -173,6 +175,99 @@ export interface PositionStore {
 
 export interface LeaveRequestStore {
   countPendingByCompany(companyId: string): Promise<number>;
+}
+
+export type LeaveRequestRecord = {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  leaveTypeId: string;
+  leaveTypeName: string;
+  startDate: Date;
+  endDate: Date;
+  reason: string | null;
+  status: LeaveStatus;
+  approvedById: string | null;
+  recordedById: string | null;
+  recordedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type LeaveRequestInput = {
+  employeeId: string;
+  leaveTypeId: string;
+  startDate: Date;
+  endDate: Date;
+  reason: string | null;
+  recordedById: string | null;
+  recordedAt: Date | null;
+};
+
+export type LeaveFilters = {
+  status?: LeaveStatus;
+  employeeId?: string;
+};
+
+export interface LeaveStore {
+  listByCompany(
+    companyId: string,
+    filters: LeaveFilters,
+  ): Promise<LeaveRequestRecord[]>;
+  listByEmployee(
+    companyId: string,
+    employeeId: string,
+  ): Promise<LeaveRequestRecord[]>;
+  findById(id: string, companyId: string): Promise<LeaveRequestRecord | null>;
+  create(
+    companyId: string,
+    input: LeaveRequestInput,
+  ): Promise<LeaveRequestRecord>;
+  decide(
+    id: string,
+    companyId: string,
+    status: LeaveStatus,
+    approvedById: string,
+  ): Promise<LeaveRequestRecord>;
+  cancel(id: string, companyId: string): Promise<LeaveRequestRecord>;
+}
+
+export type LeaveTypeRecord = {
+  id: string;
+  name: string;
+  defaultDays: number;
+  requestCount: number;
+};
+
+export type LeaveTypeDetails = {
+  id: string;
+  name: string;
+  defaultDays: number;
+};
+
+export interface LeaveTypeStore {
+  listByCompany(companyId: string): Promise<LeaveTypeRecord[]>;
+  findById(
+    id: string,
+    companyId: string,
+  ): Promise<LeaveTypeDetails | null>;
+  findByName(
+    companyId: string,
+    name: string,
+  ): Promise<{ id: string } | null>;
+  create(
+    companyId: string,
+    name: string,
+    defaultDays: number,
+  ): Promise<LeaveTypeDetails>;
+  update(
+    id: string,
+    companyId: string,
+    name: string,
+    defaultDays: number,
+  ): Promise<LeaveTypeDetails>;
+  delete(id: string, companyId: string): Promise<void>;
 }
 
 export type JobPostingRecord = {
