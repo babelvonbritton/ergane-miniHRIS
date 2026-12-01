@@ -19,6 +19,8 @@
   --button-primary-text: #ffffff;
   --button-primary-hover: var(--ergane-panel);
   --wordmark: var(--ergane-navy);
+  --status-active: #2e7d4f;
+  --danger: #9b2c2c;
 }
 
 :root[data-theme="dark"] {
@@ -34,6 +36,8 @@
   --button-primary-text: var(--ergane-navy);
   --button-primary-hover: var(--ergane-ivory);
   --wordmark: #ffffff;
+  --status-active: #7bc8a0;
+  --danger: #f0a3a3;
 }
 
 @theme inline {
@@ -49,6 +53,8 @@
   --color-button-primary: var(--button-primary);
   --color-button-primary-text: var(--button-primary-text);
   --color-button-primary-hover: var(--button-primary-hover);
+  --color-danger: var(--danger);
+  --color-status-active: var(--status-active);
   --color-wordmark: var(--wordmark);
   --color-tagline: var(--tagline);
   --font-sans: var(--font-inter);

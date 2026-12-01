@@ -81,13 +81,34 @@ Never commit `.env.local`. Production values live in Vercel env vars.
   `tests/registration.test.ts` and `tests/dashboard.test.ts` are the
   proof, and they run without a database.
 - `src/lib/prisma.ts` exports only a `createPrismaClient()` factory.
-  No module imports a global client singleton. Composition roots
-  (`src/auth.ts`, pages, scripts) create the client and pass it down.
-  Scripts (`prisma/seed.ts`, `scripts/reset-demo.ts`) are composition
-  roots and may use the injected client directly.
+  It returns one client per function instance, shared by every warm
+  request (cached on `globalThis`); pages no longer build a pool and
+  disconnect per render. Composition roots (`src/auth.ts`, pages,
+  scripts) create the client and pass it down. Scripts
+  (`prisma/seed.ts`, `scripts/reset-demo.ts`) are composition roots
+  and may use the injected client directly.
 - Extend by adding data, not by editing core flows: leave types,
   salary components, and pipeline stages are rows in `LeaveType`,
   `SalaryComponent`, and `ApplicationStage`, not code branches.
+
+## Employees
+
+The first working module. Everything is scoped to the signed-in
+user's company, and every mutation writes an `AuditLog` row.
+
+- List (`/app/employees`): search by name, email or code, filter by
+  status and department. Managers read; the EMPLOYEE role is taken
+  straight to its own record.
+- Detail (`/app/employees/[id]`): code, email, department, position,
+  join date, status, whether the employee has a sign-in account.
+  HR, company admins and platform admins can edit and change status
+  (Active / On leave / Resigned).
+- New (`/app/employees/new`): the code is suggested as the next
+  EMP-###; email and code must be unique per company.
+- Organization (`/app/employees/organization`): departments and
+  positions. Rename any time; delete only while nothing uses them.
+- No employee record is ever deleted: leaving is a status change, so
+  history stays in the audit log.
 
 ## Rendering notes
 

@@ -13,8 +13,8 @@ export type DashboardCounts = {
 };
 
 export type DashboardDeps = {
-  employees: EmployeeStore;
-  departments: DepartmentStore;
+  employees: Pick<EmployeeStore, "countByCompany">;
+  departments: Pick<DepartmentStore, "countByCompany">;
   leaveRequests: LeaveRequestStore;
   postings: JobPostingStore;
 };

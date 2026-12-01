@@ -1,0 +1,70 @@
+import { getTranslations } from "next-intl/server";
+import Link from "next/link";
+import { requireManageEmployees } from "@/lib/auth-helpers";
+import { createPrismaClient } from "@/lib/prisma";
+import {
+  PrismaDepartmentRepository,
+  PrismaEmployeeRepository,
+  PrismaPositionRepository,
+} from "@/lib/prisma-repositories";
+import { suggestEmployeeCode } from "@/lib/employee-validation";
+import EmployeeForm from "../EmployeeForm";
+
+export default async function Page() {
+  const { companyId } = await requireManageEmployees();
+  const t = await getTranslations("employees");
+  const client = createPrismaClient();
+  const departments = new PrismaDepartmentRepository(client);
+  const positions = new PrismaPositionRepository(client);
+  const employees = new PrismaEmployeeRepository(client);
+  const [departmentRows, positionRows, codes] = await Promise.all([
+    departments.listByCompany(companyId),
+    positions.listByCompany(companyId),
+    employees.listCodes(companyId),
+  ]);
+  const hasOrg = departmentRows.length > 0 && positionRows.length > 0;
+  return (
+    <div>
+      <Link
+        href="/app/employees"
+        className="text-sm text-muted hover:text-foreground motion-safe:transition-colors"
+      >
+        ← {t("back")}
+      </Link>
+      <h1 className="mt-4 text-2xl font-bold">{t("addEmployee")}</h1>
+      {!hasOrg ? (
+        <div className="mt-6 max-w-xl">
+          <p className="text-muted">{t("needsOrganization")}</p>
+          <Link
+            href="/app/employees/organization"
+            className="mt-4 inline-block rounded-full bg-button-primary px-4 py-2 text-sm font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
+          >
+            {t("organization")}
+          </Link>
+        </div>
+      ) : (
+        <EmployeeForm
+          mode="create"
+          initialValues={{
+            fullName: "",
+            email: "",
+            employeeCode: suggestEmployeeCode(codes),
+            departmentId: "",
+            positionId: "",
+            joinDate: "",
+          }}
+          departments={departmentRows.map((row) => ({
+            id: row.id,
+            name: row.name,
+          }))}
+          positions={positionRows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            departmentId: row.departmentId,
+          }))}
+          cancelHref="/app/employees"
+        />
+      )}
+    </div>
+  );
+}

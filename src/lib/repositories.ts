@@ -1,4 +1,4 @@
-import type { Prisma, Role } from "@/generated/client";
+import type { EmploymentStatus, Prisma, Role } from "@/generated/client";
 
 export type UserRecord = {
   id: string;
@@ -22,12 +22,136 @@ export interface InvitationLookup {
   findValidByEmail(email: string): Promise<InvitationRecord | null>;
 }
 
+// Thrown by repository mutations when the record is missing or
+// belongs to another company. The company boundary lives here, so
+// no caller can update a record it never verified.
+export class RecordNotFoundError extends Error {
+  constructor(entity: string) {
+    super(`${entity} not found`);
+    this.name = "RecordNotFoundError";
+  }
+}
+
 export interface EmployeeStore {
   countByCompany(companyId: string): Promise<number>;
+  listByCompany(
+    companyId: string,
+    filters: EmployeeFilters,
+  ): Promise<EmployeeRecord[]>;
+  findById(id: string, companyId: string): Promise<EmployeeRecord | null>;
+  findByUserId(
+    userId: string,
+    companyId: string,
+  ): Promise<EmployeeRecord | null>;
+  findByCode(
+    companyId: string,
+    employeeCode: string,
+  ): Promise<{ id: string } | null>;
+  findByEmail(
+    companyId: string,
+    email: string,
+  ): Promise<{ id: string } | null>;
+  listCodes(companyId: string): Promise<string[]>;
+  create(companyId: string, input: EmployeeInput): Promise<EmployeeRecord>;
+  update(
+    id: string,
+    companyId: string,
+    input: EmployeeInput,
+  ): Promise<EmployeeRecord>;
+  setStatus(
+    id: string,
+    companyId: string,
+    status: EmploymentStatus,
+  ): Promise<EmployeeRecord>;
 }
+
+export type EmployeeRecord = {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  email: string;
+  status: EmploymentStatus;
+  joinDate: Date;
+  userId: string | null;
+  department: { id: string; name: string };
+  position: { id: string; name: string };
+};
+
+export type EmployeeFilters = {
+  query?: string;
+  status?: EmploymentStatus;
+  departmentId?: string;
+};
+
+export type EmployeeInput = {
+  employeeCode: string;
+  fullName: string;
+  email: string;
+  departmentId: string;
+  positionId: string;
+  joinDate: Date;
+};
+
+export type DepartmentRecord = {
+  id: string;
+  name: string;
+  employeeCount: number;
+  positionCount: number;
+};
 
 export interface DepartmentStore {
   countByCompany(companyId: string): Promise<number>;
+  listByCompany(companyId: string): Promise<DepartmentRecord[]>;
+  findById(
+    id: string,
+    companyId: string,
+  ): Promise<{ id: string; name: string } | null>;
+  findByName(
+    companyId: string,
+    name: string,
+  ): Promise<{ id: string } | null>;
+  create(
+    companyId: string,
+    name: string,
+  ): Promise<{ id: string; name: string }>;
+  update(
+    id: string,
+    companyId: string,
+    name: string,
+  ): Promise<{ id: string; name: string }>;
+  delete(id: string, companyId: string): Promise<void>;
+}
+
+export type PositionRecord = {
+  id: string;
+  name: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  employeeCount: number;
+};
+
+export interface PositionStore {
+  listByCompany(companyId: string): Promise<PositionRecord[]>;
+  findById(
+    id: string,
+    companyId: string,
+  ): Promise<{ id: string; name: string; departmentId: string | null } | null>;
+  findByName(
+    companyId: string,
+    name: string,
+  ): Promise<{ id: string } | null>;
+  create(
+    companyId: string,
+    name: string,
+    departmentId: string | null,
+  ): Promise<{ id: string; name: string }>;
+  update(
+    id: string,
+    companyId: string,
+    name: string,
+    departmentId: string | null,
+  ): Promise<{ id: string; name: string }>;
+  delete(id: string, companyId: string): Promise<void>;
 }
 
 export interface LeaveRequestStore {

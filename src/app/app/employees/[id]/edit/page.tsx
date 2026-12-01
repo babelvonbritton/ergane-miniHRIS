@@ -1,0 +1,64 @@
+import { getTranslations } from "next-intl/server";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireManageEmployees } from "@/lib/auth-helpers";
+import { createPrismaClient } from "@/lib/prisma";
+import {
+  PrismaDepartmentRepository,
+  PrismaEmployeeRepository,
+  PrismaPositionRepository,
+} from "@/lib/prisma-repositories";
+import EmployeeForm from "../../EmployeeForm";
+
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const { companyId } = await requireManageEmployees();
+  const t = await getTranslations("employees");
+  const client = createPrismaClient();
+  const employees = new PrismaEmployeeRepository(client);
+  const departments = new PrismaDepartmentRepository(client);
+  const positions = new PrismaPositionRepository(client);
+  const [record, departmentRows, positionRows] = await Promise.all([
+    employees.findById(id, companyId),
+    departments.listByCompany(companyId),
+    positions.listByCompany(companyId),
+  ]);
+  if (!record) notFound();
+  return (
+    <div>
+      <Link
+        href={`/app/employees/${record.id}`}
+        className="text-sm text-muted hover:text-foreground motion-safe:transition-colors"
+      >
+        ← {record.fullName}
+      </Link>
+      <h1 className="mt-4 text-2xl font-bold">{t("edit")}</h1>
+      <EmployeeForm
+        mode="edit"
+        employeeId={record.id}
+        initialValues={{
+          fullName: record.fullName,
+          email: record.email,
+          employeeCode: record.employeeCode,
+          departmentId: record.department.id,
+          positionId: record.position.id,
+          joinDate: record.joinDate.toISOString().slice(0, 10),
+        }}
+        departments={departmentRows.map((row) => ({
+          id: row.id,
+          name: row.name,
+        }))}
+        positions={positionRows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          departmentId: row.departmentId,
+        }))}
+        cancelHref={`/app/employees/${record.id}`}
+      />
+    </div>
+  );
+}
