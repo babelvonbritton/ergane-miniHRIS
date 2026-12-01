@@ -40,7 +40,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <form action={signOutAction}>
             <button
               type="submit"
-              className="rounded-full border border-border px-3 py-1.5 text-sm"
+              className="rounded-full border border-border px-3 py-1.5 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
             >
               {tApp("signOut")}
             </button>
