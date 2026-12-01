@@ -92,6 +92,32 @@ body {
   display: none;
 }
 
+.ergane-lockup-dark {
+  display: none;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"])
+  .ergane-lockup-light {
+  display: none;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"])
+  .ergane-lockup-dark {
+  display: unset;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:has(> head > meta[name="color-scheme"][content="light dark"])
+    .ergane-lockup-light {
+    display: none;
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="light dark"])
+    .ergane-lockup-dark {
+    display: unset;
+  }
+}
+
 :root:has(> head > meta[name="color-scheme"][content="light"])
   .theme-toggle
   .theme-option-dark {

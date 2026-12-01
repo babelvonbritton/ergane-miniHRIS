@@ -208,3 +208,45 @@ Package name `ergane`, version `0.1.0`. Fresh project, no remote repo yet.
   language switcher and theme toggle were added to the login page and
   the switcher to the careers page as well as the app shell, so the
   public pages are usable in both languages and themes before sign-in.
+
+## Logo fix (2026-12-01, owner feedback: "the logo seems off")
+
+- The recreated inline-SVG e-mark (`ErganeMark.tsx`) was replaced by
+  the board artwork itself: the integrated lockup (mark + "ergane" +
+  divider + tagline) cropped from the brand board, transparent PNGs
+  `public/images/ergane-lockup-light.png` /
+  `ergane-lockup-dark.png` (854x319). The dark variant is the light
+  lockup recolored (navy -> white, tagline navy -> gold), not the
+  board's stacked dark panel, so both variants share one layout and
+  the swap never moves anything.
+- `src/components/ErganeLockup.tsx` renders both `next/image`
+  variants (Next.js 16 theme-image pattern: two `<Image>`s, CSS
+  reveals the right one; `fetchPriority="high"`, default lazy so
+  only the visible variant downloads). The CSS follows the app's own
+  theme signal (`meta[name="color-scheme"]` + `prefers-color-scheme`
+  fallback), the same four cases as the theme toggle — the docs'
+  media-query-only pattern would ignore an explicit user toggle.
+- Login, app sidebar, and careers header all use `ErganeLockup`;
+  `ErganeMark.tsx` deleted. The login `tagline` translation key is
+  now unused (the tagline is baked into the image, in English, as a
+  logo should be); the key was left in the messages file.
+- Favicon is now the board's navy app icon (`src/app/icon.png`,
+  512x512); `src/app/icon.svg` and the template `public/favicon.svg`
+  deleted. PWA manifest `src/app/manifest.webmanifest` (192/512 +
+  maskable icons under `public/images/`).
+
+## Theme-meta duplicate fix (2026-12-01, found during logo verification)
+
+- The login dark-mode mockup showed BOTH theme-toggle options. Cause:
+  the inline theme script mutates the server-rendered
+  `<meta name="color-scheme">` before React hydrates; React sees the
+  mismatch and inserts a second meta with the JSX value ("light
+  dark"), so `:root:has(meta[content="light dark"])` matched even
+  with an explicit dark choice and the dark option showed too.
+- Fix: `suppressHydrationWarning` on the color-scheme meta did NOT
+  stop the duplicate — React still inserted a second meta. The real
+  fix was removing the `<meta name="color-scheme">` from the JSX
+  head entirely and letting the inline theme script create it when
+  missing, so React has nothing to duplicate. Verified after the
+  change: exactly one meta in fresh, dark, and light states, and the
+  toggle shows one option in each.

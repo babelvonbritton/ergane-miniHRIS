@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 import AppNav from "@/components/AppNav";
-import ErganeMark from "@/components/ErganeMark";
+import ErganeLockup from "@/components/ErganeLockup";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import { signOutAction } from "@/lib/actions";
@@ -26,8 +26,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
       <div className="flex items-center justify-between gap-4 border-b border-border p-4 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-e">
         <div className="flex items-center gap-3">
-          <ErganeMark className="h-10 w-10 shrink-0 text-wordmark" />
-          <span className="font-display text-2xl font-semibold">Ergane</span>
+          <ErganeLockup className="w-40" />
         </div>
         <AppNav links={links} />
       </div>

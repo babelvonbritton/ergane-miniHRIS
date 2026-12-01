@@ -5,6 +5,19 @@ for one company at a time, multi-tenant from day one. Bilingual EN/ID.
 
 Copyright (c) 2026 Alzam A. MIT License, see `LICENSE`.
 
+## Brand
+
+- Logo is the board artwork itself: the integrated lockup
+  (`public/images/ergane-lockup-light.png` /
+  `ergane-lockup-dark.png`, mark + wordmark + tagline in one image),
+  shown by `src/components/ErganeLockup.tsx`, which picks the variant
+  from the active color scheme. The dark variant is the same lockup
+  recolored (white wordmark, gold tagline), not the board's stacked
+  panel, so the layout never changes between themes.
+- Favicon and PWA icon are the board's navy app icon
+  (`src/app/icon.png`, `public/images/ergane-app-icon-*.png`,
+  `src/app/manifest.webmanifest`).
+
 ## Run
 
 ```sh

@@ -22,14 +22,13 @@ export const metadata: Metadata = {
 
 export const instant = false;
 
-const themeScript = `try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem("ergane-color-scheme")??"light dark"}catch(e){}`;
+const themeScript = `try{var m=document.querySelector('meta[name="color-scheme"]');if(!m){m=document.createElement("meta");m.name="color-scheme";document.head.appendChild(m)}m.content=localStorage.getItem("ergane-color-scheme")??"light dark"}catch(e){}`;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const locale = await getLocale();
   return (
     <html lang={locale} className={`${inter.variable} ${playfair.variable}`}>
       <head>
-        <meta name="color-scheme" content="light dark" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <meta
           name="theme-color"

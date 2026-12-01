@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import ErganeMark from "@/components/ErganeMark";
+import ErganeLockup from "@/components/ErganeLockup";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import { signInWithGoogle } from "@/lib/actions";
@@ -9,9 +9,7 @@ export default async function LoginPage() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center gap-6 px-4 py-12 text-center">
       <div className="flex flex-col items-center gap-3">
-        <ErganeMark className="h-20 w-20 text-wordmark" />
-        <p className="font-display text-4xl font-semibold">Ergane</p>
-        <p className="text-lg font-medium text-tagline">{t("tagline")}</p>
+        <ErganeLockup className="w-70" />
         <p className="text-sm text-muted">Ergane HRIS Solutions</p>
       </div>
       <div className="flex w-full flex-col gap-3 rounded-2xl border border-border bg-surface p-6 text-left">

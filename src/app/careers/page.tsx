@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
-import ErganeMark from "@/components/ErganeMark";
+import ErganeLockup from "@/components/ErganeLockup";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
@@ -44,14 +44,11 @@ export default async function CareersPage() {
       >
         {t("demoBanner")}
       </div>
-      <div className="mt-8 flex flex-wrap items-center gap-3">
-        <ErganeMark className="h-12 w-12 text-wordmark" />
-        <div className="me-auto">
-          <p className="font-display text-2xl font-semibold">Ergane</p>
-          <h1 className="text-lg font-medium">{t("title")}</h1>
-        </div>
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <ErganeLockup className="w-44" />
         <LanguageSwitcher />
       </div>
+      <h1 className="mt-4 text-lg font-medium">{t("title")}</h1>
       {postings === null && (
         <p className="mt-4 text-sm text-muted">{t("fallbackNote")}</p>
       )}
