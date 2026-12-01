@@ -7,6 +7,8 @@ import {
   PrismaCompanyRepository,
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
+import RoleBadge from "@/components/RoleBadge";
+import type { Role } from "@/generated/client";
 import SettingsNav from "../SettingsNav";
 
 const inputClass =
@@ -23,11 +25,14 @@ export default async function SettingsAuditLogPage() {
   const profile = await companies.findProfile(companyId);
   const timezone = profile?.timezone ?? "UTC";
   const entries = await audit.listByCompany(companyId, 100);
-  const actors = new Map<string, string>();
+  const actors = new Map<string, { email: string; role: Role | null }>();
   for (const entry of entries) {
     if (actors.has(entry.actorId)) continue;
     const actor = await users.findById(entry.actorId);
-    actors.set(entry.actorId, actor?.email ?? entry.actorId);
+    actors.set(entry.actorId, {
+      email: actor?.email ?? entry.actorId,
+      role: actor?.role ?? null,
+    });
   }
   return (
     <div>
@@ -42,25 +47,29 @@ export default async function SettingsAuditLogPage() {
         <p className="mt-6 text-sm text-muted">{t("auditEmpty")}</p>
       ) : (
         <ul className="mt-6">
-          {entries.map((entry) => (
-            <li
-              key={`${entry.entity}-${entry.entityId}-${entry.createdAt.getTime()}`}
-              className="flex flex-wrap items-baseline gap-x-3 border-b border-border py-2 text-sm last:border-b-0"
-            >
-              <span className="text-muted">
-                {formatDateTime(
-                  new Date(entry.createdAt),
-                  locale,
-                  timezone,
-                )}
-              </span>
-              <span className="min-w-0 flex-1 truncate">
-                {actors.get(entry.actorId)}
-              </span>
-              <span className="font-medium">{entry.action}</span>
-              <span className="text-muted">{entry.entity}</span>
-            </li>
-          ))}
+          {entries.map((entry, index) => {
+            const actor = actors.get(entry.actorId);
+            return (
+              <li
+                key={`${entry.entity}-${entry.entityId}-${entry.createdAt.getTime()}-${index}`}
+                className="flex flex-wrap items-baseline gap-x-3 border-b border-border py-2 text-sm last:border-b-0"
+              >
+                <span className="text-muted">
+                  {formatDateTime(
+                    new Date(entry.createdAt),
+                    locale,
+                    timezone,
+                  )}
+                </span>
+                <span className="min-w-0 flex-1 truncate">
+                  {actor?.email}
+                </span>
+                {actor?.role ? <RoleBadge role={actor.role} /> : null}
+                <span className="font-medium">{entry.action}</span>
+                <span className="text-muted">{entry.entity}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
