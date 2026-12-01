@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -25,7 +25,7 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, role, companyId } = await requireModuleAccess("PAYROLL", "VIEW");
   const t = await getTranslations("payroll");
   const locale = await getLocale();
   const client = createPrismaClient();

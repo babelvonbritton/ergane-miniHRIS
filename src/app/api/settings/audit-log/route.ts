@@ -3,8 +3,8 @@
 // with a single audit-log.ndjson entry, deflated at level 9.
 // Same gate as the settings pages, company-scoped.
 import { auth } from "@/auth";
-import { canManageEmployees } from "@/lib/access";
 import { AUDIT_LOG_RETENTION } from "@/lib/audit-purge";
+import { loadEffectiveAccess } from "@/lib/effective-access";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaAuditLogRepository } from "@/lib/prisma-repositories";
 import { createZip } from "@/lib/zip";
@@ -14,7 +14,12 @@ export async function GET(): Promise<Response> {
   if (!session) return new Response("Unauthorized", { status: 401 });
   const companyId = session.user.companyId;
   if (!companyId) return new Response("Unauthorized", { status: 401 });
-  if (!canManageEmployees(session.user.role)) {
+  const { access } = await loadEffectiveAccess(
+    session.user.id,
+    session.user.role,
+    companyId,
+  );
+  if (access.SETTINGS !== "MANAGE") {
     return new Response("Forbidden", { status: 403 });
   }
   const client = createPrismaClient();

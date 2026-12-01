@@ -1,13 +1,19 @@
 import type {
   CheckInMethod,
   EmploymentStatus,
+  FeatureLevel,
+  FeatureModule,
   LeaveStatus,
   PayrollStatus,
   PostingStatus,
   Prisma,
+  ProposalStatus,
   Role,
 } from "@/generated/client";
+import type { PositionAccessRow } from "./feature-access";
 import type { PayrollSettings, PayslipBreakdown } from "./payroll";
+
+export type { PositionAccessRow } from "./feature-access";
 
 export type UserRecord = {
   id: string;
@@ -44,6 +50,7 @@ export type CompanyUserRecord = {
     id: string;
     employeeCode: string;
     fullName: string;
+    positionName: string | null;
   } | null;
 };
 
@@ -89,6 +96,15 @@ export type EmployeeWithoutUser = {
   fullName: string;
 };
 
+export type PositionHolderRecord = {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  // Null when the employee has no linked account yet: they hold
+  // no role in the app, so they count as employee-level.
+  role: Role | null;
+};
+
 export interface EmployeeStore {
   countByCompany(companyId: string): Promise<number>;
   listByCompany(
@@ -97,6 +113,13 @@ export interface EmployeeStore {
   ): Promise<EmployeeRecord[]>;
   // Employees with no linked account: the grant-access picker.
   listWithoutUser(companyId: string): Promise<EmployeeWithoutUser[]>;
+  // Everyone holding one position, with the role their account
+  // carries: the feature-access page decides from this who may
+  // propose for the position.
+  listHoldersByPosition(
+    positionId: string,
+    companyId: string,
+  ): Promise<PositionHolderRecord[]>;
   findById(id: string, companyId: string): Promise<EmployeeRecord | null>;
   findByUserId(
     userId: string,
@@ -712,4 +735,50 @@ export interface PayrollStore {
     id: string,
     companyId: string,
   ): Promise<PayslipRecord | null>;
+}
+
+export type ProposalRecord = {
+  id: string;
+  positionId: string;
+  positionName: string;
+  proposerId: string;
+  proposerName: string | null;
+  proposerEmail: string;
+  proposerRole: Role;
+  levels: Record<FeatureModule, FeatureLevel>;
+  status: ProposalStatus;
+  decidedById: string | null;
+  decidedAt: Date | null;
+  createdAt: Date;
+};
+
+export interface PositionFeatureAccessStore {
+  listByPosition(
+    positionId: string,
+    companyId: string,
+  ): Promise<PositionAccessRow[]>;
+  // Replaces all six rows for the position with the given map.
+  upsertLevels(
+    companyId: string,
+    positionId: string,
+    levels: Record<FeatureModule, FeatureLevel>,
+  ): Promise<void>;
+}
+
+export interface FeatureAccessProposalStore {
+  create(input: {
+    companyId: string;
+    positionId: string;
+    proposerId: string;
+    proposerRole: Role;
+    levels: Record<FeatureModule, FeatureLevel>;
+  }): Promise<ProposalRecord>;
+  listPendingByCompany(companyId: string): Promise<ProposalRecord[]>;
+  findById(id: string, companyId: string): Promise<ProposalRecord | null>;
+  decide(
+    id: string,
+    companyId: string,
+    status: ProposalStatus,
+    decidedById: string,
+  ): Promise<void>;
 }

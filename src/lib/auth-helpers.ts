@@ -1,7 +1,13 @@
 import { redirect } from "next/navigation";
 import type { Session } from "next-auth";
 import { auth, type Role } from "@/auth";
-import { canManageEmployees, canManagePayroll, canManageRecruitment } from "./access";
+import type { FeatureLevel, FeatureModule } from "@/generated/client";
+import { loadEffectiveAccess } from "./effective-access";
+import {
+  canAdministerLeave,
+  meetsLevel,
+  type ModuleAccessMap,
+} from "./feature-access";
 
 export async function requireSession(): Promise<Session> {
   const session = await auth();
@@ -28,20 +34,52 @@ export async function requireCompany(): Promise<CompanyContext> {
   return { userId: session.user.id, role: session.user.role, companyId };
 }
 
-export async function requireManageEmployees(): Promise<CompanyContext> {
+export type AccessContext = CompanyContext & {
+  access: ModuleAccessMap;
+  // The modules this user's position set explicitly, so a gate
+  // can tell a granted level from a template level.
+  explicit: ReadonlySet<FeatureModule>;
+};
+
+// The caller's company context with their effective access: the
+// role template with their position's rows winning per module.
+// Pages that show or hide things by level use this; pages that
+// only need the gate use requireModuleAccess.
+export async function requireAccess(): Promise<AccessContext> {
   const context = await requireCompany();
-  if (!canManageEmployees(context.role)) redirect("/app");
+  const { access, explicit } = await loadEffectiveAccess(
+    context.userId,
+    context.role,
+    context.companyId,
+  );
+  return { ...context, access, explicit };
+}
+
+// The module gate: the caller's effective level for the module
+// must reach the minimum, or they go back to the dashboard.
+export async function requireModuleAccess(
+  module: FeatureModule,
+  minLevel: FeatureLevel,
+): Promise<AccessContext> {
+  const context = await requireAccess();
+  if (!meetsLevel(context.access[module], minLevel)) redirect("/app");
   return context;
 }
 
-export async function requireManagePayroll(): Promise<CompanyContext> {
-  const context = await requireCompany();
-  if (!canManagePayroll(context.role)) redirect("/app");
-  return context;
-}
-
-export async function requireManageRecruitment(): Promise<CompanyContext> {
-  const context = await requireCompany();
-  if (!canManageRecruitment(context.role)) redirect("/app");
+// The leave-administration gate: recording for others, cancelling
+// for others, and managing leave types are an HR job, not a
+// manager's. Managers keep deciding requests (LEAVE manage); only
+// the HR+ tier, or a position row that explicitly set LEAVE to
+// MANAGE, administers leave.
+export async function requireLeaveAdmin(): Promise<AccessContext> {
+  const context = await requireAccess();
+  if (
+    !canAdministerLeave(
+      context.role,
+      context.access.LEAVE,
+      context.explicit.has("LEAVE"),
+    )
+  )
+    redirect("/app");
   return context;
 }

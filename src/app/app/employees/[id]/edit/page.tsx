@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireManageEmployees } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaDepartmentRepository,
@@ -16,7 +16,7 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { companyId } = await requireManageEmployees();
+  const { companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const t = await getTranslations("employees");
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);

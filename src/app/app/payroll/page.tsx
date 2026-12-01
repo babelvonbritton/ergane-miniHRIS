@@ -1,7 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { canManagePayroll } from "@/lib/access";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -11,13 +10,13 @@ import {
 import StatusPill from "./StatusPill";
 
 export default async function Page() {
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, role, companyId, access } = await requireModuleAccess("PAYROLL", "VIEW");
   const t = await getTranslations("payroll");
   const locale = await getLocale();
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const payroll = new PrismaPayrollRepository(client);
-  const canManage = canManagePayroll(role);
+  const canManage = access.PAYROLL === "MANAGE";
   const isEmployee = role === "EMPLOYEE";
 
   if (isEmployee) {

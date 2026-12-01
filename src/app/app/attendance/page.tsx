@@ -1,8 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { canManageAttendance } from "@/lib/access";
 import { dayRange, formatDate, formatTime } from "@/lib/attendance";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAttendanceRepository,
@@ -14,7 +13,7 @@ import CheckInCard from "./CheckInCard";
 export default async function Page() {
   const t = await getTranslations("attendance");
   const locale = await getLocale();
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, companyId, access } = await requireModuleAccess("ATTENDANCE", "VIEW");
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const attendance = new PrismaAttendanceRepository(client);
@@ -23,7 +22,7 @@ export default async function Page() {
     "UTC";
   const { start, end } = dayRange(new Date());
   const own = await employees.findByUserId(userId, companyId);
-  const manage = canManageAttendance(role);
+  const manage = access.ATTENDANCE === "MANAGE";
   const today = await attendance.listByDay(companyId, start, end);
   const open = own
     ? (today.find((r) => r.employeeId === own.id && !r.checkedOutAt) ??

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireManagePayroll } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { parseUtcDate } from "@/lib/leave";
 import {
   computePayslip,
@@ -68,7 +68,7 @@ export async function createPayrollRun(
   prevState: RunFormState,
   formData: FormData,
 ): Promise<RunFormState> {
-  const { userId, companyId } = await requireManagePayroll();
+  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
   const values = readRunValues(formData);
   const errors = validateRunForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -141,7 +141,7 @@ export async function createPayrollRun(
 export async function finalizePayrollRun(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId, companyId } = await requireManagePayroll();
+  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
   const { payroll, audit } = stores();
   const before = await payroll.findRunById(id, companyId);
   if (!before) return { ok: false, error: "notFound" };
@@ -206,7 +206,7 @@ export async function saveSalary(
   prevState: SalaryFormState,
   formData: FormData,
 ): Promise<SalaryFormState> {
-  const { userId, companyId } = await requireManagePayroll();
+  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
   const values = readSalaryValues(formData);
   const errors = validateSalaryForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -295,7 +295,7 @@ export async function savePayrollSettings(
   prevState: SettingsFormState,
   formData: FormData,
 ): Promise<SettingsFormState> {
-  const { userId, companyId } = await requireManagePayroll();
+  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
   const values = readSettingsValues(formData);
   const errors = validatePayrollSettingsForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };

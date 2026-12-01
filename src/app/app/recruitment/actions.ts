@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { PostingStatus, Role } from "@/generated/client";
-import { requireManageRecruitment } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaApplicantRepository,
@@ -111,7 +111,7 @@ export async function createPosting(
   prevState: PostingFormState,
   formData: FormData,
 ): Promise<PostingFormState> {
-  const { userId, companyId } = await requireManageRecruitment();
+  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
   const values = readPostingValues(formData);
   const errors = validatePostingForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -138,7 +138,7 @@ export async function updatePosting(
   prevState: PostingFormState,
   formData: FormData,
 ): Promise<PostingFormState> {
-  const { userId, companyId } = await requireManageRecruitment();
+  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
   const values = readPostingValues(formData);
   const errors = validatePostingForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -172,7 +172,7 @@ export async function moveApplicant(
   applicantId: string,
   stageId: string,
 ): Promise<MoveResult> {
-  const { userId, companyId } = await requireManageRecruitment();
+  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
   const { stages, applicants, audit } = stores();
   const stage = await stages.findById(stageId, companyId);
   if (!stage) return { ok: false, error: "notFound" };
@@ -208,7 +208,7 @@ export async function updateApplicantNotes(
   prevState: NotesFormState,
   formData: FormData,
 ): Promise<NotesFormState> {
-  const { userId, companyId } = await requireManageRecruitment();
+  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
   const notes = text(formData, "notes");
   const errors = validateNotesForm({ notes });
   if (errors.notes) {
@@ -255,7 +255,7 @@ export async function hireApplicantAction(
   prevState: HireFormState,
   formData: FormData,
 ): Promise<HireFormState> {
-  const { userId, role, companyId } = await requireManageRecruitment();
+  const { userId, role, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
   const values = readHireValues(formData);
   const errors = validateHireForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };

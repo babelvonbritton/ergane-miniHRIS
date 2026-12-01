@@ -2,8 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { EmploymentStatus } from "@/generated/client";
-import { canManageEmployees } from "@/lib/access";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaDepartmentRepository,
@@ -23,7 +22,7 @@ export default async function Page({
     departmentId?: string;
   }>;
 }) {
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, role, companyId, access } = await requireModuleAccess("EMPLOYEES", "VIEW");
   const params = await searchParams;
   const t = await getTranslations("employees");
   const locale = await getLocale();
@@ -57,7 +56,7 @@ export default async function Page({
     }),
     departments.listByCompany(companyId),
   ]);
-  const canManage = canManageEmployees(role);
+  const canManage = access.EMPLOYEES === "MANAGE";
   const searched = Boolean(
     params.q?.trim() || status || params.departmentId,
   );

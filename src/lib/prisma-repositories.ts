@@ -1,10 +1,13 @@
 import type {
   EmploymentStatus,
+  FeatureLevel,
+  FeatureModule,
   LeaveStatus,
   PayrollStatus,
   PostingStatus,
   Prisma,
   PrismaClient,
+  ProposalStatus,
   Role,
 } from "@/generated/client";
 import type {
@@ -35,6 +38,7 @@ import type {
   EmployeeStore,
   EmployeeWithoutUser,
   ExpiredPosting,
+  FeatureAccessProposalStore,
   InvitationLookup,
   InvitationRecord,
   JobPostingDetails,
@@ -58,8 +62,12 @@ import type {
   PayrollRunRecord,
   PayrollStore,
   PayslipRecord,
+  PositionAccessRow,
+  PositionFeatureAccessStore,
+  PositionHolderRecord,
   PositionRecord,
   PositionStore,
+  ProposalRecord,
   SalaryInput,
   SalaryRecord,
   SalaryStore,
@@ -67,6 +75,8 @@ import type {
   UserRecord,
 } from "./repositories";
 import { RecordNotFoundError } from "./repositories";
+import { FEATURE_MODULES } from "./access";
+import { parseLevelMap } from "./feature-access";
 import {
   resolvePayrollSettings,
   type PayrollSettings,
@@ -114,12 +124,27 @@ export class PrismaUserRepository implements UserLookup {
         role: true,
         active: true,
         employee: {
-          select: { id: true, employeeCode: true, fullName: true },
+          select: {
+            id: true,
+            employeeCode: true,
+            fullName: true,
+            position: { select: { name: true } },
+          },
         },
       },
       orderBy: { email: "asc" },
     });
-    return rows;
+    return rows.map((row) => ({
+      ...row,
+      employee: row.employee
+        ? {
+            id: row.employee.id,
+            employeeCode: row.employee.employeeCode,
+            fullName: row.employee.fullName,
+            positionName: row.employee.position.name,
+          }
+        : null,
+    }));
   }
 
   async create(input: NewUser): Promise<UserRecord> {
@@ -299,6 +324,28 @@ export class PrismaEmployeeRepository implements EmployeeStore {
       select: { id: true, employeeCode: true, fullName: true },
       orderBy: { fullName: "asc" },
     });
+  }
+
+  async listHoldersByPosition(
+    positionId: string,
+    companyId: string,
+  ): Promise<PositionHolderRecord[]> {
+    const rows = await this.client.employee.findMany({
+      where: { companyId, positionId },
+      select: {
+        id: true,
+        employeeCode: true,
+        fullName: true,
+        user: { select: { role: true } },
+      },
+      orderBy: { fullName: "asc" },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      employeeCode: row.employeeCode,
+      fullName: row.fullName,
+      role: row.user?.role ?? null,
+    }));
   }
 
   findById(id: string, companyId: string): Promise<EmployeeRecord | null> {
@@ -1817,5 +1864,139 @@ export class PrismaPayrollRepository implements PayrollStore {
       select: payslipSelect,
     });
     return row ? toPayslipRecord(row) : null;
+  }
+}
+
+const proposalSelect = {
+  id: true,
+  positionId: true,
+  proposerId: true,
+  proposerRole: true,
+  levels: true,
+  status: true,
+  decidedById: true,
+  decidedAt: true,
+  createdAt: true,
+  position: { select: { name: true } },
+  proposer: { select: { name: true, email: true } },
+};
+
+type ProposalRow = Prisma.FeatureAccessProposalGetPayload<{
+  select: typeof proposalSelect;
+}>;
+
+function toProposalRecord(row: ProposalRow): ProposalRecord {
+  return {
+    id: row.id,
+    positionId: row.positionId,
+    positionName: row.position.name,
+    proposerId: row.proposerId,
+    proposerName: row.proposer.name,
+    proposerEmail: row.proposer.email,
+    proposerRole: row.proposerRole,
+    levels: parseLevelMap(row.levels, row.proposerRole),
+    status: row.status,
+    decidedById: row.decidedById,
+    decidedAt: row.decidedAt,
+    createdAt: row.createdAt,
+  };
+}
+
+export class PrismaPositionFeatureAccessRepository
+  implements PositionFeatureAccessStore
+{
+  constructor(private readonly client: PrismaClient) {}
+
+  async listByPosition(
+    positionId: string,
+    companyId: string,
+  ): Promise<PositionAccessRow[]> {
+    return this.client.positionFeatureAccess.findMany({
+      where: { companyId, positionId },
+      select: { module: true, level: true },
+      orderBy: { module: "asc" },
+    });
+  }
+
+  // The six rows are replaced as one transaction, so a position
+  // never sits half-updated.
+  async upsertLevels(
+    companyId: string,
+    positionId: string,
+    levels: Record<FeatureModule, FeatureLevel>,
+  ): Promise<void> {
+    await this.client.$transaction(async (tx) => {
+      await tx.positionFeatureAccess.deleteMany({
+        where: { companyId, positionId },
+      });
+      await tx.positionFeatureAccess.createMany({
+        data: FEATURE_MODULES.map((module) => ({
+          companyId,
+          positionId,
+          module,
+          level: levels[module],
+        })),
+      });
+    });
+  }
+}
+
+export class PrismaFeatureAccessProposalRepository
+  implements FeatureAccessProposalStore
+{
+  constructor(private readonly client: PrismaClient) {}
+
+  async create(input: {
+    companyId: string;
+    positionId: string;
+    proposerId: string;
+    proposerRole: Role;
+    levels: Record<FeatureModule, FeatureLevel>;
+  }): Promise<ProposalRecord> {
+    const row = await this.client.featureAccessProposal.create({
+      data: {
+        companyId: input.companyId,
+        positionId: input.positionId,
+        proposerId: input.proposerId,
+        proposerRole: input.proposerRole,
+        levels: input.levels,
+      },
+      select: proposalSelect,
+    });
+    return toProposalRecord(row);
+  }
+
+  async listPendingByCompany(companyId: string): Promise<ProposalRecord[]> {
+    const rows = await this.client.featureAccessProposal.findMany({
+      where: { companyId, status: "PENDING" },
+      select: proposalSelect,
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(toProposalRecord);
+  }
+
+  async findById(
+    id: string,
+    companyId: string,
+  ): Promise<ProposalRecord | null> {
+    const row = await this.client.featureAccessProposal.findFirst({
+      where: { id, companyId },
+      select: proposalSelect,
+    });
+    return row ? toProposalRecord(row) : null;
+  }
+
+  async decide(
+    id: string,
+    companyId: string,
+    status: ProposalStatus,
+    decidedById: string,
+  ): Promise<void> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("FeatureAccessProposal");
+    await this.client.featureAccessProposal.update({
+      where: { id },
+      data: { status, decidedById, decidedAt: new Date() },
+    });
   }
 }

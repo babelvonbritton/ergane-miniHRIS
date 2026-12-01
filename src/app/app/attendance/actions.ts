@@ -1,10 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import {
-  requireCompany,
-  requireManageEmployees,
-} from "@/lib/auth-helpers";
+import { requireAccess, requireModuleAccess } from "@/lib/auth-helpers";
 import { dayRange, parseWallTimeInZone } from "@/lib/attendance";
 import { distanceMeters, isWithinRadius } from "@/lib/geo";
 import { createPrismaClient } from "@/lib/prisma";
@@ -98,7 +95,9 @@ export async function checkIn(
   prevState: CheckState,
   formData: FormData,
 ): Promise<CheckState> {
-  const { userId, companyId } = await requireCompany();
+  const { userId, companyId, access } = await requireAccess();
+  if (access.ATTENDANCE === "NONE")
+    return { ok: false, error: "notAllowed" };
   const { employees, attendance, companies, audit } = stores();
   const own = await employees.findByUserId(userId, companyId);
   if (!own) return { ok: false, error: "noRecord" };
@@ -139,7 +138,9 @@ export async function checkOut(
   prevState: CheckState,
   formData: FormData,
 ): Promise<CheckState> {
-  const { userId, companyId } = await requireCompany();
+  const { userId, companyId, access } = await requireAccess();
+  if (access.ATTENDANCE === "NONE")
+    return { ok: false, error: "notAllowed" };
   const { employees, attendance, companies, audit } = stores();
   const own = await employees.findByUserId(userId, companyId);
   if (!own) return { ok: false, error: "noRecord" };
@@ -200,7 +201,7 @@ export async function recordAttendance(
   prevState: AttendanceFormState,
   formData: FormData,
 ): Promise<AttendanceFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("ATTENDANCE", "MANAGE");
   const values = readAttendanceValues(formData);
   const errors: AttendanceFormState["errors"] = {};
   if (!values.employeeId) errors.employeeId = "required";
@@ -272,7 +273,7 @@ export async function updateAttendance(
   prevState: AttendanceFormState,
   formData: FormData,
 ): Promise<AttendanceFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("ATTENDANCE", "MANAGE");
   const values = readAttendanceValues(formData);
   const errors: AttendanceFormState["errors"] = {};
   if (!values.date || Number.isNaN(Date.parse(values.date)))
@@ -321,7 +322,7 @@ export async function updateAttendance(
 export async function deleteAttendance(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("ATTENDANCE", "MANAGE");
   const { attendance, audit } = stores();
   const before = await attendance.findById(id, companyId);
   if (!before) return { ok: false, error: "notFound" };

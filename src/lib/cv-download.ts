@@ -3,18 +3,19 @@
 // actually has a CV stored. The route handler streams the file
 // back after these checks; no CV is ever served from a public
 // Blob URL.
-import { canViewRecruitment } from "./access";
-import type { Role } from "@/generated/client";
+import type { FeatureLevel } from "@/generated/client";
+import { meetsLevel } from "./feature-access";
 
 export type CvDownloadDecision =
   | { ok: true }
   | { ok: false; error: "forbidden" | "notFound" | "noCv" };
 
 export function authorizeCvDownload(
-  role: Role,
+  recruitmentLevel: FeatureLevel,
   applicant: { cvKey: string | null } | null,
 ): CvDownloadDecision {
-  if (!canViewRecruitment(role)) return { ok: false, error: "forbidden" };
+  if (!meetsLevel(recruitmentLevel, "VIEW"))
+    return { ok: false, error: "forbidden" };
   if (!applicant) return { ok: false, error: "notFound" };
   if (!applicant.cvKey) return { ok: false, error: "noCv" };
   return { ok: true };

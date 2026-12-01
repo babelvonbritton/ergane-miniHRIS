@@ -4,7 +4,7 @@ import Link from "next/link";
 export default async function SettingsNav({
   current,
 }: {
-  current: "profile" | "users" | "audit";
+  current: "profile" | "users" | "audit" | "featureAccess";
 }) {
   const t = await getTranslations("settings");
   const links = [
@@ -14,6 +14,11 @@ export default async function SettingsNav({
       href: "/app/settings/audit-log",
       label: t("auditLog"),
       key: "audit" as const,
+    },
+    {
+      href: "/app/settings/feature-access",
+      label: t("featureAccess"),
+      key: "featureAccess" as const,
     },
   ];
   return (

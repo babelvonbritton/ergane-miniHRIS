@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireManageRecruitment } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
 import { closesAtToValue } from "@/lib/recruitment-validation";
@@ -13,7 +13,7 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { companyId } = await requireManageRecruitment();
+  const { companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
   const t = await getTranslations("recruitment");
   const client = createPrismaClient();
   const posting = await new PrismaJobPostingRepository(client).findById(

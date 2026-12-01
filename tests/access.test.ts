@@ -3,57 +3,103 @@ import {
   assignableRoles,
   canAssignRole,
   canChangeUserRole,
-  canDecideLeave,
-  canManageAttendance,
-  canManageEmployees,
-  canManagePayroll,
-  canManageRecruitment,
-  canViewRecruitment,
   isCLevel,
+  isOwner,
+  levelRank,
+  roleModuleLevel,
+  roleRank,
 } from "../src/lib/access";
 
-test("C-Level, Director and HR may manage employees", () => {
-  expect(canManageEmployees("C_LEVEL")).toBe(true);
-  expect(canManageEmployees("DIRECTOR")).toBe(true);
-  expect(canManageEmployees("HR")).toBe(true);
+test("the role template matches the gates the app has always enforced", () => {
+  const template = {
+    OWNER: {
+      EMPLOYEES: "MANAGE",
+      ATTENDANCE: "MANAGE",
+      LEAVE: "MANAGE",
+      PAYROLL: "MANAGE",
+      RECRUITMENT: "MANAGE",
+      SETTINGS: "MANAGE",
+    },
+    C_LEVEL: {
+      EMPLOYEES: "MANAGE",
+      ATTENDANCE: "MANAGE",
+      LEAVE: "MANAGE",
+      PAYROLL: "MANAGE",
+      RECRUITMENT: "MANAGE",
+      SETTINGS: "MANAGE",
+    },
+    DIRECTOR: {
+      EMPLOYEES: "MANAGE",
+      ATTENDANCE: "MANAGE",
+      LEAVE: "MANAGE",
+      PAYROLL: "MANAGE",
+      RECRUITMENT: "MANAGE",
+      SETTINGS: "MANAGE",
+    },
+    HR: {
+      EMPLOYEES: "MANAGE",
+      ATTENDANCE: "MANAGE",
+      LEAVE: "MANAGE",
+      PAYROLL: "MANAGE",
+      RECRUITMENT: "MANAGE",
+      SETTINGS: "MANAGE",
+    },
+    MANAGER: {
+      EMPLOYEES: "VIEW",
+      ATTENDANCE: "VIEW",
+      LEAVE: "MANAGE",
+      PAYROLL: "VIEW",
+      RECRUITMENT: "VIEW",
+      SETTINGS: "NONE",
+    },
+    EMPLOYEE: {
+      EMPLOYEES: "VIEW",
+      ATTENDANCE: "VIEW",
+      LEAVE: "VIEW",
+      PAYROLL: "VIEW",
+      RECRUITMENT: "NONE",
+      SETTINGS: "NONE",
+    },
+  } as const;
+  for (const [role, modules] of Object.entries(template)) {
+    for (const [module, level] of Object.entries(modules)) {
+      expect(
+        roleModuleLevel(
+          role as keyof typeof template,
+          module as keyof (typeof template)["OWNER"],
+        ),
+      ).toBe(level);
+    }
+  }
 });
 
-test("C-Level, Director and HR may manage payroll", () => {
-  expect(canManagePayroll("C_LEVEL")).toBe(true);
-  expect(canManagePayroll("DIRECTOR")).toBe(true);
-  expect(canManagePayroll("HR")).toBe(true);
-  expect(canManagePayroll("MANAGER")).toBe(false);
-  expect(canManagePayroll("EMPLOYEE")).toBe(false);
+test("levels rank none below view below manage", () => {
+  expect(levelRank("NONE")).toBe(0);
+  expect(levelRank("VIEW")).toBe(1);
+  expect(levelRank("MANAGE")).toBe(2);
 });
 
-test("manager and employee may not manage employees", () => {
-  expect(canManageEmployees("MANAGER")).toBe(false);
-  expect(canManageEmployees("EMPLOYEE")).toBe(false);
-});
-
-test("C-Level, Director and HR may manage attendance", () => {
-  expect(canManageAttendance("C_LEVEL")).toBe(true);
-  expect(canManageAttendance("DIRECTOR")).toBe(true);
-  expect(canManageAttendance("HR")).toBe(true);
-  expect(canManageAttendance("MANAGER")).toBe(false);
-  expect(canManageAttendance("EMPLOYEE")).toBe(false);
-});
-
-test("manager, C-Level, Director and HR may decide leave", () => {
-  expect(canDecideLeave("MANAGER")).toBe(true);
-  expect(canDecideLeave("C_LEVEL")).toBe(true);
-  expect(canDecideLeave("DIRECTOR")).toBe(true);
-  expect(canDecideLeave("HR")).toBe(true);
-  expect(canDecideLeave("EMPLOYEE")).toBe(false);
-});
-
-test("only C-Level is C-Level", () => {
+test("the hierarchy ranks Owner above C-Level", () => {
+  expect(roleRank("OWNER")).toBeGreaterThan(roleRank("C_LEVEL"));
+  expect(roleRank("C_LEVEL")).toBeGreaterThan(roleRank("DIRECTOR"));
+  expect(roleRank("DIRECTOR")).toBeGreaterThan(roleRank("HR"));
+  expect(roleRank("HR")).toBeGreaterThan(roleRank("MANAGER"));
+  expect(roleRank("MANAGER")).toBeGreaterThan(roleRank("EMPLOYEE"));
+  expect(isOwner("OWNER")).toBe(true);
+  expect(isOwner("C_LEVEL")).toBe(false);
   expect(isCLevel("C_LEVEL")).toBe(true);
-  expect(isCLevel("DIRECTOR")).toBe(false);
-  expect(isCLevel("HR")).toBe(false);
+  expect(isCLevel("OWNER")).toBe(false);
 });
 
 test("role assignment follows the hierarchy and cannot be reversed", () => {
+  expect(assignableRoles("OWNER")).toEqual([
+    "OWNER",
+    "C_LEVEL",
+    "DIRECTOR",
+    "HR",
+    "MANAGER",
+    "EMPLOYEE",
+  ]);
   expect(assignableRoles("C_LEVEL")).toEqual([
     "C_LEVEL",
     "DIRECTOR",
@@ -70,6 +116,9 @@ test("role assignment follows the hierarchy and cannot be reversed", () => {
   expect(assignableRoles("MANAGER")).toEqual([]);
   expect(assignableRoles("EMPLOYEE")).toEqual([]);
 
+  expect(canAssignRole("OWNER", "OWNER")).toBe(true);
+  expect(canAssignRole("OWNER", "C_LEVEL")).toBe(true);
+  expect(canAssignRole("C_LEVEL", "OWNER")).toBe(false);
   expect(canAssignRole("HR", "MANAGER")).toBe(true);
   expect(canAssignRole("HR", "EMPLOYEE")).toBe(true);
   expect(canAssignRole("HR", "HR")).toBe(false);
@@ -81,7 +130,11 @@ test("role assignment follows the hierarchy and cannot be reversed", () => {
 });
 
 test("changing a user's role touches both ends of the hierarchy", () => {
-  // Only C-Level may change a Director's role, in either direction.
+  // Only the Owner may change an Owner's or a C-Level's role.
+  expect(canChangeUserRole("OWNER", "C_LEVEL", "MANAGER")).toBe(true);
+  expect(canChangeUserRole("OWNER", "OWNER", "C_LEVEL")).toBe(true);
+  expect(canChangeUserRole("C_LEVEL", "OWNER", "MANAGER")).toBe(false);
+  expect(canChangeUserRole("C_LEVEL", "C_LEVEL", "MANAGER")).toBe(true);
   expect(canChangeUserRole("C_LEVEL", "DIRECTOR", "MANAGER")).toBe(true);
   expect(canChangeUserRole("C_LEVEL", "MANAGER", "DIRECTOR")).toBe(true);
   expect(canChangeUserRole("DIRECTOR", "DIRECTOR", "MANAGER")).toBe(false);
@@ -89,14 +142,4 @@ test("changing a user's role touches both ends of the hierarchy", () => {
   expect(canChangeUserRole("HR", "MANAGER", "EMPLOYEE")).toBe(true);
   expect(canChangeUserRole("HR", "MANAGER", "HR")).toBe(false);
   expect(canChangeUserRole("HR", "HR", "EMPLOYEE")).toBe(false);
-});
-
-test("HR, Director and C-Level manage recruitment; managers read it", () => {
-  expect(canManageRecruitment("C_LEVEL")).toBe(true);
-  expect(canManageRecruitment("DIRECTOR")).toBe(true);
-  expect(canManageRecruitment("HR")).toBe(true);
-  expect(canManageRecruitment("MANAGER")).toBe(false);
-  expect(canManageRecruitment("EMPLOYEE")).toBe(false);
-  expect(canViewRecruitment("MANAGER")).toBe(true);
-  expect(canViewRecruitment("EMPLOYEE")).toBe(false);
 });

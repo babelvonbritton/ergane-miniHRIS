@@ -1,6 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { assignableRoles } from "@/lib/access";
-import { requireManageEmployees } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaCompanyRepository,
@@ -14,7 +14,7 @@ import InvitationRow from "./InvitationRow";
 import UserRow from "./UserRow";
 
 export default async function SettingsUsersPage() {
-  const { userId, role, companyId } = await requireManageEmployees();
+  const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
   const t = await getTranslations("settings");
   const locale = await getLocale();
   const client = createPrismaClient();

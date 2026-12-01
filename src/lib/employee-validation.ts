@@ -4,6 +4,7 @@
 import type { Role } from "@/generated/client";
 
 export const ROLES: Role[] = [
+  "OWNER",
   "C_LEVEL",
   "DIRECTOR",
   "HR",

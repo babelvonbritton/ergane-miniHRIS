@@ -6,7 +6,7 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import RoleBadge from "@/components/RoleBadge";
 import ThemeToggle from "@/components/ThemeToggle";
 import { signOutAction } from "@/lib/actions";
-import { canManageEmployees, canViewRecruitment } from "@/lib/access";
+import { loadEffectiveAccess } from "@/lib/effective-access";
 import { requireSession } from "@/lib/auth-helpers";
 import { maskEmail } from "@/lib/mask-email";
 import { createPrismaClient } from "@/lib/prisma";
@@ -27,28 +27,46 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         companyId,
       )
     : null;
-  // The sidebar only shows what this role may open. Showing a
+  // The sidebar only shows what this user may open. Showing a
   // link the page then refuses just flashes the user back to the
-  // dashboard, so the two gated areas are left out here instead.
+  // dashboard, so a module sits out here whenever its effective
+  // level is none.
+  const { access } = companyId
+    ? await loadEffectiveAccess(session.user.id, session.user.role, companyId)
+    : { access: null };
   const links = [
     { href: "/app", label: tNav("dashboard"), icon: "dashboard" as const },
-    {
-      href: "/app/employees",
-      label: tNav("employees"),
-      icon: "employees" as const,
-    },
-    {
-      href: "/app/attendance",
-      label: tNav("attendance"),
-      icon: "attendance" as const,
-    },
-    { href: "/app/leave", label: tNav("leave"), icon: "leave" as const },
-    {
-      href: "/app/payroll",
-      label: tNav("payroll"),
-      icon: "payroll" as const,
-    },
-    ...(canViewRecruitment(session.user.role)
+    ...(access && access.EMPLOYEES !== "NONE"
+      ? [
+          {
+            href: "/app/employees",
+            label: tNav("employees"),
+            icon: "employees" as const,
+          },
+        ]
+      : []),
+    ...(access && access.ATTENDANCE !== "NONE"
+      ? [
+          {
+            href: "/app/attendance",
+            label: tNav("attendance"),
+            icon: "attendance" as const,
+          },
+        ]
+      : []),
+    ...(access && access.LEAVE !== "NONE"
+      ? [{ href: "/app/leave", label: tNav("leave"), icon: "leave" as const }]
+      : []),
+    ...(access && access.PAYROLL !== "NONE"
+      ? [
+          {
+            href: "/app/payroll",
+            label: tNav("payroll"),
+            icon: "payroll" as const,
+          },
+        ]
+      : []),
+    ...(access && access.RECRUITMENT !== "NONE"
       ? [
           {
             href: "/app/recruitment",
@@ -57,7 +75,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    ...(canManageEmployees(session.user.role)
+    ...(access && access.SETTINGS !== "NONE"
       ? [
           {
             href: "/app/settings",

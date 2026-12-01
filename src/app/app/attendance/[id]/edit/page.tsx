@@ -2,7 +2,7 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { toDateInput, toTimeInput } from "@/lib/attendance";
-import { requireManageEmployees } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAttendanceRepository,
@@ -16,7 +16,7 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const t = await getTranslations("attendance");
-  const { companyId } = await requireManageEmployees();
+  const { companyId } = await requireModuleAccess("ATTENDANCE", "MANAGE");
   const { id } = await params;
   const client = createPrismaClient();
   const attendance = new PrismaAttendanceRepository(client);

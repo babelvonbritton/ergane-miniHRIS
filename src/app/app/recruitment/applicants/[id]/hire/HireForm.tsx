@@ -16,6 +16,7 @@ const labelClass = "mb-1 block text-sm font-medium";
 const errorClass = "mt-1 text-sm text-danger";
 
 const ROLE_KEYS: Record<Role, string> = {
+  OWNER: "owner",
   C_LEVEL: "cLevel",
   DIRECTOR: "director",
   HR: "hr",

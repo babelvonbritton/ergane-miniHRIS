@@ -2,6 +2,8 @@ import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { requireSession } from "@/lib/auth-helpers";
 import { getDashboardCounts } from "@/lib/dashboard";
+import { loadEffectiveAccess } from "@/lib/effective-access";
+import type { ModuleAccessMap } from "@/lib/feature-access";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaCompanyRepository,
@@ -18,9 +20,13 @@ export default async function DashboardPage() {
   const companyId = session.user.companyId;
   let counts: DashboardCounts | null = null;
   let companyName: string | null = null;
+  let access: ModuleAccessMap | null = null;
   if (companyId) {
     await connection();
     const prisma = createPrismaClient();
+    access = (
+      await loadEffectiveAccess(session.user.id, session.user.role, companyId)
+    ).access;
     try {
       companyName =
         (await new PrismaCompanyRepository(prisma).findById(companyId))
@@ -53,11 +59,22 @@ export default async function DashboardPage() {
       </div>
     );
   }
+  // A card only shows for a module the user may view. An
+  // employee with no recruitment access, for example, never sees
+  // the open-postings count.
   const stats = [
-    { label: t("employees"), value: counts.employees },
-    { label: t("departments"), value: counts.departments },
-    { label: t("pendingLeave"), value: counts.pendingLeave },
-    { label: t("openPostings"), value: counts.openPostings },
+    ...(access && access.EMPLOYEES !== "NONE"
+      ? [
+          { label: t("employees"), value: counts.employees },
+          { label: t("departments"), value: counts.departments },
+        ]
+      : []),
+    ...(access && access.LEAVE !== "NONE"
+      ? [{ label: t("pendingLeave"), value: counts.pendingLeave }]
+      : []),
+    ...(access && access.RECRUITMENT !== "NONE"
+      ? [{ label: t("openPostings"), value: counts.openPostings }]
+      : []),
   ];
   return (
     <div>

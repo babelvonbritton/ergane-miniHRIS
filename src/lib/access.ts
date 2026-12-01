@@ -1,26 +1,91 @@
-import type { Role } from "@/generated/client";
+import type {
+  FeatureLevel,
+  FeatureModule,
+  Role,
+} from "@/generated/client";
 
-// Roles that may change employee data in their company. Everyone
-// with a company may read it; EMPLOYEE is scoped to their own
-// record by the pages that serve it.
-export const MANAGER_ROLES: Role[] = ["C_LEVEL", "DIRECTOR", "HR"];
+export type { FeatureLevel, FeatureModule } from "@/generated/client";
 
-export function canManageEmployees(role: Role): boolean {
-  return MANAGER_ROLES.includes(role);
+// The six areas whose access a position may be granted, and the
+// three levels each one may sit at. The string literals are written
+// out instead of importing the generated enum objects: this module
+// is imported by unit tests, and the generated client cannot be
+// imported at runtime there.
+export const FEATURE_MODULES: readonly FeatureModule[] = [
+  "EMPLOYEES",
+  "ATTENDANCE",
+  "LEAVE",
+  "PAYROLL",
+  "RECRUITMENT",
+  "SETTINGS",
+];
+
+export const FEATURE_LEVELS: readonly FeatureLevel[] = [
+  "NONE",
+  "VIEW",
+  "MANAGE",
+];
+
+export function levelRank(level: FeatureLevel): number {
+  return level === "MANAGE" ? 2 : level === "VIEW" ? 1 : 0;
 }
 
-// C-Level runs the whole system. It is the only role that may
-// change another user's role, including a Director's.
+// The hierarchy, highest first. The Owner sits above C-Level: a
+// C-Level seat (CTO, COO, CFO) is a position, not a rung above
+// the Owner.
+export const ROLE_RANK: Record<Role, number> = {
+  OWNER: 5,
+  C_LEVEL: 4,
+  DIRECTOR: 3,
+  HR: 2,
+  MANAGER: 1,
+  EMPLOYEE: 0,
+};
+
+export function roleRank(role: Role): number {
+  return ROLE_RANK[role];
+}
+
+export function isOwner(role: Role): boolean {
+  return role === "OWNER";
+}
+
 export function isCLevel(role: Role): boolean {
   return role === "C_LEVEL";
 }
 
+// The role template: what a role may do in each module before any
+// position row says otherwise. This matches the role gates the app
+// has always enforced, so a company with no position rows behaves
+// exactly as it did before per-position access existed.
+export function roleModuleLevel(
+  role: Role,
+  module: FeatureModule,
+): FeatureLevel {
+  switch (module) {
+    case "EMPLOYEES":
+      return role === "EMPLOYEE" || role === "MANAGER" ? "VIEW" : "MANAGE";
+    case "ATTENDANCE":
+      return role === "EMPLOYEE" || role === "MANAGER" ? "VIEW" : "MANAGE";
+    case "LEAVE":
+      return role === "EMPLOYEE" ? "VIEW" : "MANAGE";
+    case "PAYROLL":
+      return role === "EMPLOYEE" || role === "MANAGER" ? "VIEW" : "MANAGE";
+    case "RECRUITMENT":
+      return role === "EMPLOYEE" ? "NONE" : role === "MANAGER" ? "VIEW" : "MANAGE";
+    case "SETTINGS":
+      return role === "EMPLOYEE" || role === "MANAGER" ? "NONE" : "MANAGE";
+  }
+}
+
 // Who may assign which roles, on the employee creation form and
 // anywhere else a role is granted. The hierarchy cannot be
-// reversed: a role may only assign roles below its own.
-// HR assigns Manager and Employee; a Director also assigns HR;
-// C-Level assigns every role, including Director.
+// reversed: a role may only assign roles below its own, plus its
+// own level for the Owner alone. Only the Owner assigns the Owner
+// role or a C-Level role.
 export function assignableRoles(role: Role): Role[] {
+  if (role === "OWNER")
+    return ["OWNER", "C_LEVEL", "DIRECTOR", "HR", "MANAGER", "EMPLOYEE"];
   if (role === "C_LEVEL")
     return ["C_LEVEL", "DIRECTOR", "HR", "MANAGER", "EMPLOYEE"];
   if (role === "DIRECTOR") return ["HR", "MANAGER", "EMPLOYEE"];
@@ -34,8 +99,8 @@ export function canAssignRole(assigner: Role, target: Role): boolean {
 
 // Changing an existing user's role touches both ends: the role
 // they have now and the role they would get. Both must be roles
-// the assigner may assign, so only C-Level can change a
-// Director's role, in either direction.
+// the assigner may assign, so only the Owner can change an
+// Owner's or a C-Level's role, in either direction.
 export function canChangeUserRole(
   assigner: Role,
   current: Role,
@@ -44,39 +109,3 @@ export function canChangeUserRole(
   const allowed = assignableRoles(assigner);
   return allowed.includes(current) && allowed.includes(target);
 }
-
-// The same three roles manage attendance: HR records it, Directors
-// and C-Level oversee it.
-export function canManageAttendance(role: Role): boolean {
-  return MANAGER_ROLES.includes(role);
-}
-
-// The same three roles manage payroll: HR runs it, Directors
-// and C-Level oversee it. Managers read runs and payslips but
-// never create, finalise or change a rate.
-export function canManagePayroll(role: Role): boolean {
-  return MANAGER_ROLES.includes(role);
-}
-
-// The same three roles manage recruitment: HR runs it, Directors
-// and C-Level oversee it. Managers read the pipeline; employees
-// have no recruitment access at all.
-export function canManageRecruitment(role: Role): boolean {
-  return MANAGER_ROLES.includes(role);
-}
-
-export function canViewRecruitment(role: Role): boolean {
-  return role === "MANAGER" || MANAGER_ROLES.includes(role);
-}
-
-// Leave decisions add the requester's manager: a manager approves
-// or rejects their own team's requests, alongside the three roles
-// that manage employees.
-export function canDecideLeave(role: Role): boolean {
-  return role === "MANAGER" || MANAGER_ROLES.includes(role);
-}
-
-// Directors are hard-scoped to their own company: every repository
-// call takes the caller's companyId, and there is no cross-company
-// read path anywhere in the app. A Director can never see another
-// company's data, including its settings.

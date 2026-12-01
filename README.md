@@ -150,15 +150,20 @@ user's company, and every mutation writes an `AuditLog` row.
 
 ## Roles
 
-- Assigning a role follows the hierarchy and cannot be reversed:
-  HR assigns Manager and Employee; a Director also assigns HR;
-  C-Level assigns every role, including Director. Changing an
+- The hierarchy is Owner > C-Level > Director > HR > Manager >
+  Employee. Assigning a role follows the hierarchy and cannot be
+  reversed: HR assigns Manager and Employee; a Director also
+  assigns HR; C-Level assigns Director and below; the Owner
+  assigns every role, including Owner and C-Level. Changing an
   existing user's role touches both ends: the role they have now
   and the role they would get must both be roles the assigner may
-  assign, so only C-Level can change a Director's role, in either
-  direction.
-- **C-Level**: runs the whole system and is the only role that may
-  assign a Director role, or change a Director's role.
+  assign, so only the Owner can change an Owner's or a C-Level's
+  role, in either direction.
+- **Owner**: runs the whole system and is the only role that may
+  assign an Owner or C-Level role, or change one. The Owner's
+  account is the first account the seed creates.
+- **C-Level**: a segmented seat (CTO, COO, CFO are positions under
+  this role, not roles of their own). Assigns Director and below.
 - **Director**: powerful inside their own company only. Every read
   and write is scoped to the Director's company, so another
   company's data — including its settings — is never visible.
@@ -167,6 +172,45 @@ user's company, and every mutation writes an `AuditLog` row.
   approvals.
 - **Manager**: reads their company's people data; approves leave.
 - **Employee**: sees only their own record.
+
+## Feature access
+
+- What a person may open is set per position, not per role: each
+  position carries a level — none, view, or manage — for each of
+  the six modules (Employees, Attendance, Leave, Payroll,
+  Recruitment, Settings). A position row wins for its module; a
+  module with no row falls back to the role template, so a
+  company with no position rows behaves exactly as the roles
+  above describe. A user with no linked employee record gets the
+  template alone.
+- The role template: Owner, C-Level, Director and HR manage every
+  module; Manager views Employees, Attendance, Payroll and
+  Recruitment, manages Leave, and has no Settings access;
+  Employee views Employees, Attendance, Leave and Payroll (own
+  records only), and has no Recruitment or Settings access.
+- Leave has two tiers inside manage: deciding requests is a
+  manager's job, while administering leave — recording for
+  others, cancelling for others, managing leave types — is an HR
+  job. The template gives managers the first tier only. A
+  position row that sets LEAVE to manage grants both tiers.
+- Changing a position's levels files a proposal in Settings >
+  Feature access. It sits pending until a higher-level user
+  approves it; only then do the levels take effect. The approver
+  must be a different user whose role is strictly higher than the
+  proposer's (any higher role, not just the next rung). The Owner
+  applies at once with no proposal. Approving and rejecting are
+  audit-logged, as are proposals and applications.
+- Nobody may grant a level above their own effective level for
+  that module, so a Manager with payroll view cannot give anyone
+  payroll manage — while an HR Manager, whose position grants
+  HR-level access, may. A Manager may change only employee-level
+  positions (held solely by employees, or with no holders);
+  Owner, C-Level, Director and HR may change any position.
+- The level is enforced on the page and on the action, not just
+  in the sidebar: a module set to none hides its menu link, and
+  opening the page or calling the action directly still bounces
+  the user back. The users list shows each person's position next
+  to their linked employee record.
 
 ## Attendance
 

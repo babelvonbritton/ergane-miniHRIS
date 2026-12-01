@@ -36,6 +36,7 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
       countByCompany: async () => createdEmployees.length,
       listByCompany: async () => [],
       listWithoutUser: async () => [],
+      listHoldersByPosition: async () => [],
       findById: async () => null,
       findByUserId: async () => null,
       findByCode: async () => null,

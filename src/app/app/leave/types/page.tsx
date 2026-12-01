@@ -1,13 +1,13 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { requireManageEmployees } from "@/lib/auth-helpers";
+import { requireLeaveAdmin } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaLeaveTypeRepository } from "@/lib/prisma-repositories";
 import { LeaveTypeRow, NewLeaveTypeForm } from "../LeaveTypeForms";
 
 export default async function Page() {
   const t = await getTranslations("leave");
-  const { companyId } = await requireManageEmployees();
+  const { companyId } = await requireLeaveAdmin();
   const client = createPrismaClient();
   const leaveTypes = new PrismaLeaveTypeRepository(client);
   const types = await leaveTypes.listByCompany(companyId);

@@ -14,6 +14,7 @@ describe("RoleBadge", () => {
         locale="en"
         messages={{
           roles: {
+            owner: "Owner",
             cLevel: "C-Level",
             director: "Director",
             hr: "HR",
@@ -26,5 +27,26 @@ describe("RoleBadge", () => {
       </NextIntlClientProvider>,
     );
     expect(html).toContain("C-Level");
+  });
+
+  it("renders the Owner label", () => {
+    const html = renderToString(
+      <NextIntlClientProvider
+        locale="en"
+        messages={{
+          roles: {
+            owner: "Owner",
+            cLevel: "C-Level",
+            director: "Director",
+            hr: "HR",
+            manager: "Manager",
+            employee: "Employee",
+          },
+        }}
+      >
+        <RoleBadge role="OWNER" />
+      </NextIntlClientProvider>,
+    );
+    expect(html).toContain("Owner");
   });
 });

@@ -2,8 +2,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { PostingStatus } from "@/generated/client";
-import { canManageRecruitment, canViewRecruitment } from "@/lib/access";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
 import { POSTING_STATUSES } from "@/lib/recruitment-validation";
@@ -15,13 +14,13 @@ export default async function Page({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  const { role, companyId } = await requireCompany();
-  if (!canViewRecruitment(role)) redirect("/app");
+  const { companyId, access } = await requireAccess();
+  if (access.RECRUITMENT === "NONE") redirect("/app");
   const params = await searchParams;
   const t = await getTranslations("recruitment");
   const client = createPrismaClient();
   const postings = new PrismaJobPostingRepository(client);
-  const canManage = canManageRecruitment(role);
+  const canManage = access.RECRUITMENT === "MANAGE";
   const status = POSTING_STATUSES.includes(params.status as PostingStatus)
     ? (params.status as PostingStatus)
     : undefined;

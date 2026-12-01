@@ -1,7 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { canManageEmployees } from "@/lib/access";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaEmployeeRepository,
@@ -11,11 +10,11 @@ import LeaveRequestForm from "../LeaveRequestForm";
 
 export default async function Page() {
   const t = await getTranslations("leave");
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, companyId, access } = await requireModuleAccess("LEAVE", "VIEW");
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const leaveTypes = new PrismaLeaveTypeRepository(client);
-  const canRecordForOthers = canManageEmployees(role);
+  const canRecordForOthers = access.LEAVE === "MANAGE";
   const own = await employees.findByUserId(userId, companyId);
   const types = await leaveTypes.listByCompany(companyId);
   const others = canRecordForOthers

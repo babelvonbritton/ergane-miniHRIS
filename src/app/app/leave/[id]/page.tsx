@@ -1,9 +1,9 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { canDecideLeave, canManageEmployees } from "@/lib/access";
 import { formatDate } from "@/lib/attendance";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
+import { canAdministerLeave } from "@/lib/feature-access";
 import { leaveDays } from "@/lib/leave";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -22,7 +22,8 @@ export default async function Page({
 }) {
   const t = await getTranslations("leave");
   const locale = await getLocale();
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, role, companyId, access, explicit } =
+    await requireModuleAccess("LEAVE", "VIEW");
   const { id } = await params;
   const client = createPrismaClient();
   const users = new PrismaUserRepository(client);
@@ -35,8 +36,14 @@ export default async function Page({
     "UTC";
   const own = await employees.findByUserId(userId, companyId);
   const isRequester = own?.id === record.employeeId;
-  const canDecide = canDecideLeave(role);
-  const canManage = canManageEmployees(role);
+  const canDecide = access.LEAVE === "MANAGE";
+  // Cancelling someone else's request is administering leave, an
+  // HR job; managers decide requests but do not administer them.
+  const canManage = canAdministerLeave(
+    role,
+    access.LEAVE,
+    explicit.has("LEAVE"),
+  );
   if (!canDecide && !isRequester) redirect("/app/leave");
   const days = leaveDays(record.startDate, record.endDate);
   const dateFormat = new Intl.DateTimeFormat(locale, {

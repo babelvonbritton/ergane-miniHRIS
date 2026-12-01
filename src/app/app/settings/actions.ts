@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireManageEmployees } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import {
   isShortMapsLink,
   parseMapsLink,
@@ -96,7 +96,7 @@ export async function saveCompanyProfile(
   prevState: SettingsProfileFormState,
   formData: FormData,
 ): Promise<SettingsProfileFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
   const values = readProfileValues(formData);
   const errors = validateSettingsProfileForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -174,12 +174,19 @@ export async function grantEmployeeAccess(
   prevState: GrantAccessFormState,
   formData: FormData,
 ): Promise<GrantAccessFormState> {
-  const { userId, role, companyId } = await requireManageEmployees();
+  const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
   const values = {
     employeeId: text(formData, "employeeId"),
     role: text(formData, "role"),
   };
-  const roles: Role[] = ["C_LEVEL", "DIRECTOR", "HR", "MANAGER", "EMPLOYEE"];
+  const roles: Role[] = [
+    "OWNER",
+    "C_LEVEL",
+    "DIRECTOR",
+    "HR",
+    "MANAGER",
+    "EMPLOYEE",
+  ];
   if (!values.employeeId) {
     return {
       ok: false,
@@ -219,9 +226,16 @@ export async function changeUserRoleAction(
   prevState: { ok: boolean; errors: Partial<Record<"role" | "form", string>> },
   formData: FormData,
 ): Promise<{ ok: boolean; errors: Partial<Record<"role" | "form", string>> }> {
-  const { userId: actorId, role, companyId } = await requireManageEmployees();
+  const { userId: actorId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
   const target = text(formData, "role");
-  const roles: Role[] = ["C_LEVEL", "DIRECTOR", "HR", "MANAGER", "EMPLOYEE"];
+  const roles: Role[] = [
+    "OWNER",
+    "C_LEVEL",
+    "DIRECTOR",
+    "HR",
+    "MANAGER",
+    "EMPLOYEE",
+  ];
   if (!roles.includes(target as Role)) {
     return { ok: false, errors: { role: "required" } };
   }
@@ -242,7 +256,7 @@ export async function setUserActiveAction(
   userId: string,
   active: boolean,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId: actorId, role, companyId } = await requireManageEmployees();
+  const { userId: actorId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
   const { users, audit } = stores();
   const result = await setUserActive(
     { users, audit },
@@ -257,7 +271,7 @@ export async function setUserActiveAction(
 export async function revokeInvitationAction(
   invitationId: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId, role, companyId } = await requireManageEmployees();
+  const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
   const { invitations, audit } = stores();
   const result = await revokeInvitation(
     { invitations, audit },

@@ -1,8 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { canManageRecruitment, canViewRecruitment } from "@/lib/access";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaApplicantRepository,
@@ -56,8 +55,8 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { role, companyId } = await requireCompany();
-  if (!canViewRecruitment(role)) redirect("/app");
+  const { companyId, access } = await requireAccess();
+  if (access.RECRUITMENT === "NONE") redirect("/app");
   const t = await getTranslations("recruitment");
   const locale = await getLocale();
   const client = createPrismaClient();
@@ -69,7 +68,7 @@ export default async function Page({
   const timezone =
     (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
     "UTC";
-  const canManage = canManageRecruitment(role);
+  const canManage = access.RECRUITMENT === "MANAGE";
   const isHired = applicant.stageName === HIRED_STAGE_NAME;
   const history = await audit.listByEntity("Applicant", applicant.id);
   const dateFormat = new Intl.DateTimeFormat(locale, {

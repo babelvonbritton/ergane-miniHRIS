@@ -1,8 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { canManageEmployees } from "@/lib/access";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaEmployeeRepository } from "@/lib/prisma-repositories";
 import StatusPill from "../StatusPill";
@@ -14,7 +13,7 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, role, companyId, access } = await requireModuleAccess("EMPLOYEES", "VIEW");
   const t = await getTranslations("employees");
   const locale = await getLocale();
   const dateFormat = new Intl.DateTimeFormat(locale, {
@@ -29,7 +28,7 @@ export default async function Page({
     const own = await employees.findByUserId(userId, companyId);
     if (!own || own.id !== record.id) redirect("/app");
   }
-  const canManage = canManageEmployees(role);
+  const canManage = access.EMPLOYEES === "MANAGE";
   const statusLabel = t(
     `status.${record.status === "ACTIVE" ? "active" : record.status === "ON_LEAVE" ? "onLeave" : "resigned"}`,
   );

@@ -29,6 +29,7 @@ function FieldError({ id, code }: { id: string; code?: string }) {
 }
 
 const ROLE_KEYS: Record<Role, string> = {
+  OWNER: "owner",
   C_LEVEL: "cLevel",
   DIRECTOR: "director",
   HR: "hr",

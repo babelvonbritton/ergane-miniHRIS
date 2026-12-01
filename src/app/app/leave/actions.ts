@@ -3,11 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { LeaveStatus } from "@/generated/client";
-import { canDecideLeave, canManageEmployees } from "@/lib/access";
-import {
-  requireCompany,
-  requireManageEmployees,
-} from "@/lib/auth-helpers";
+import { requireAccess, requireLeaveAdmin } from "@/lib/auth-helpers";
+import { canAdministerLeave } from "@/lib/feature-access";
 import { parseUtcDate } from "@/lib/leave";
 import {
   validateLeaveForm,
@@ -76,11 +73,18 @@ export async function requestLeave(
   prevState: LeaveFormState,
   formData: FormData,
 ): Promise<LeaveFormState> {
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, role, companyId, access, explicit } =
+    await requireAccess();
   const values = readLeaveValues(formData);
+  if (access.LEAVE === "NONE") {
+    return { ok: false, errors: { form: "notAllowed" }, values };
+  }
   const errors = validateLeaveForm(values);
   const forOthers = Boolean(values.employeeId);
-  if (forOthers && !canManageEmployees(role)) {
+  if (
+    forOthers &&
+    !canAdministerLeave(role, access.LEAVE, explicit.has("LEAVE"))
+  ) {
     errors.employeeId = "notAllowed";
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -131,8 +135,8 @@ export async function decideLeave(
   id: string,
   decision: "approve" | "reject",
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId, role, companyId } = await requireCompany();
-  if (!canDecideLeave(role)) return { ok: false, error: "notAllowed" };
+  const { userId, companyId, access } = await requireAccess();
+  if (access.LEAVE !== "MANAGE") return { ok: false, error: "notAllowed" };
   const { leave, audit } = stores();
   const before = await leave.findById(id, companyId);
   if (!before) return { ok: false, error: "notFound" };
@@ -160,13 +164,18 @@ export async function decideLeave(
 export async function cancelLeave(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, role, companyId, access, explicit } =
+    await requireAccess();
+  if (access.LEAVE === "NONE") return { ok: false, error: "notAllowed" };
   const { employees, leave, audit } = stores();
   const before = await leave.findById(id, companyId);
   if (!before) return { ok: false, error: "notFound" };
   const own = await employees.findByUserId(userId, companyId);
   const isRequester = own?.id === before.employeeId;
-  if (!isRequester && !canManageEmployees(role)) {
+  if (
+    !isRequester &&
+    !canAdministerLeave(role, access.LEAVE, explicit.has("LEAVE"))
+  ) {
     return { ok: false, error: "notAllowed" };
   }
   if (before.status !== "PENDING") return { ok: false, error: "notPending" };
@@ -200,7 +209,7 @@ export async function createLeaveType(
   prevState: LeaveTypeFormState,
   formData: FormData,
 ): Promise<LeaveTypeFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireLeaveAdmin();
   const values = readLeaveTypeValues(formData);
   const errors = validateLeaveTypeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -230,7 +239,7 @@ export async function renameLeaveType(
   prevState: LeaveTypeFormState,
   formData: FormData,
 ): Promise<LeaveTypeFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireLeaveAdmin();
   const values = readLeaveTypeValues(formData);
   const errors = validateLeaveTypeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -265,7 +274,7 @@ export async function renameLeaveType(
 export async function deleteLeaveType(
   id: string,
 ): Promise<LeaveTypeFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireLeaveAdmin();
   const { leaveTypes, audit } = stores();
   const rows = await leaveTypes.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);

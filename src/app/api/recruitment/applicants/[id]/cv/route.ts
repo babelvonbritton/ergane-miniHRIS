@@ -8,6 +8,7 @@ import {
   authorizeCvDownload,
   cvDownloadFilename,
 } from "@/lib/cv-download";
+import { loadEffectiveAccess } from "@/lib/effective-access";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaApplicantRepository } from "@/lib/prisma-repositories";
 
@@ -23,7 +24,12 @@ export async function GET(
   const applicant = await new PrismaApplicantRepository(
     createPrismaClient(),
   ).findById(id, companyId);
-  const decision = authorizeCvDownload(session.user.role, applicant);
+  const { access } = await loadEffectiveAccess(
+    session.user.id,
+    session.user.role,
+    companyId,
+  );
+  const decision = authorizeCvDownload(access.RECRUITMENT, applicant);
   if (!decision.ok) {
     const status =
       decision.error === "forbidden"

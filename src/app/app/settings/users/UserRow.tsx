@@ -15,7 +15,9 @@ const inputClass =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 aria-invalid:border-danger";
 
 function roleLabelKey(role: string): string {
-  return role === "C_LEVEL"
+  return role === "OWNER"
+    ? "owner"
+    : role === "C_LEVEL"
     ? "cLevel"
     : role === "DIRECTOR"
       ? "director"
@@ -62,7 +64,7 @@ export default function UserRow({
         <p className="truncate font-medium">{user.email}</p>
         <p className="text-sm text-muted">
           {user.employee
-            ? `${user.employee.fullName} (${user.employee.employeeCode})`
+            ? `${user.employee.fullName} (${user.employee.employeeCode})${user.employee.positionName ? ` · ${user.employee.positionName}` : ""}`
             : "—"}
         </p>
       </div>

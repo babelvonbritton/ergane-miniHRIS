@@ -1,8 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { canManageRecruitment, canViewRecruitment } from "@/lib/access";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireAccess } from "@/lib/auth-helpers";
 import { formatIDR } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -19,8 +18,8 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { role, companyId } = await requireCompany();
-  if (!canViewRecruitment(role)) redirect("/app");
+  const { companyId, access } = await requireAccess();
+  if (access.RECRUITMENT === "NONE") redirect("/app");
   const t = await getTranslations("recruitment");
   const locale = await getLocale();
   const client = createPrismaClient();
@@ -33,7 +32,7 @@ export default async function Page({
     stages.listByCompany(companyId),
     applicants.listByPosting(id),
   ]);
-  const canManage = canManageRecruitment(role);
+  const canManage = access.RECRUITMENT === "MANAGE";
   return (
     <div>
       <Link

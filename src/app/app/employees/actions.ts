@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { EmploymentStatus, Role } from "@/generated/client";
-import { requireManageEmployees } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createEmployeeRecord } from "@/lib/employee-creation";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -91,7 +91,7 @@ export async function createEmployee(
   prevState: EmployeeFormState,
   formData: FormData,
 ): Promise<EmployeeFormState> {
-  const { userId, role, companyId } = await requireManageEmployees();
+  const { userId, role, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const values = readEmployeeValues(formData);
   const errors = validateEmployeeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -128,7 +128,7 @@ export async function updateEmployee(
   prevState: EmployeeFormState,
   formData: FormData,
 ): Promise<EmployeeFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const values = readEmployeeValues(formData);
   const errors = validateEmployeeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -191,7 +191,7 @@ export async function setEmployeeStatus(
   prevState: StatusFormState,
   formData: FormData,
 ): Promise<StatusFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const status = text(formData, "status") as EmploymentStatus;
   if (!EMPLOYMENT_STATUSES.includes(status)) {
     return { ok: false, error: "invalid" };
@@ -225,7 +225,7 @@ export async function createDepartment(
   prevState: OrgFormState,
   formData: FormData,
 ): Promise<OrgFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const values = { name: text(formData, "name"), departmentId: "" };
   const errors = validateDepartmentForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -251,7 +251,7 @@ export async function renameDepartment(
   prevState: OrgFormState,
   formData: FormData,
 ): Promise<OrgFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const values = { name: text(formData, "name"), departmentId: "" };
   const errors = validateDepartmentForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -279,7 +279,7 @@ export async function renameDepartment(
 }
 
 export async function deleteDepartment(id: string): Promise<OrgFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const { departments, audit } = stores();
   const rows = await departments.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);
@@ -325,7 +325,7 @@ export async function createPosition(
   prevState: OrgFormState,
   formData: FormData,
 ): Promise<OrgFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const values = {
     name: text(formData, "name"),
     departmentId: text(formData, "departmentId"),
@@ -365,7 +365,7 @@ export async function renamePosition(
   prevState: OrgFormState,
   formData: FormData,
 ): Promise<OrgFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const values = {
     name: text(formData, "name"),
     departmentId: text(formData, "departmentId"),
@@ -408,7 +408,7 @@ export async function renamePosition(
 }
 
 export async function deletePosition(id: string): Promise<OrgFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   const { positions, audit } = stores();
   const rows = await positions.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);

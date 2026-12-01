@@ -1,12 +1,11 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { canManageAttendance } from "@/lib/access";
 import {
   dayRange,
   formatTime,
   toDateInput,
 } from "@/lib/attendance";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAttendanceRepository,
@@ -24,7 +23,7 @@ export default async function Page({
 }) {
   const t = await getTranslations("attendance");
   const locale = await getLocale();
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, companyId, access } = await requireModuleAccess("ATTENDANCE", "VIEW");
   const params = await searchParams;
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
@@ -32,7 +31,7 @@ export default async function Page({
   const timezone =
     (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
     "UTC";
-  const manage = canManageAttendance(role);
+  const manage = access.ATTENDANCE === "MANAGE";
   const own = await employees.findByUserId(userId, companyId);
   const date = params.date ?? toDateInput(new Date(), timezone);
   const { start, end } = dayRange(new Date(`${date}T00:00:00.000Z`));

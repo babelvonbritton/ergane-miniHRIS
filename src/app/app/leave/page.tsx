@@ -1,9 +1,9 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { LeaveStatus } from "@/generated/client";
-import { canDecideLeave, canManageEmployees } from "@/lib/access";
 import { formatDate } from "@/lib/attendance";
-import { requireCompany } from "@/lib/auth-helpers";
+import { requireModuleAccess } from "@/lib/auth-helpers";
+import { canAdministerLeave } from "@/lib/feature-access";
 import { leaveDays } from "@/lib/leave";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -20,15 +20,22 @@ export default async function Page({
 }: {
   searchParams: Promise<{ status?: string; employeeId?: string }>;
 }) {
-  const { userId, role, companyId } = await requireCompany();
+  const { userId, role, companyId, access, explicit } =
+    await requireModuleAccess("LEAVE", "VIEW");
   const params = await searchParams;
   const t = await getTranslations("leave");
   const locale = await getLocale();
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const leave = new PrismaLeaveRepository(client);
-  const canDecide = canDecideLeave(role);
-  const canManage = canManageEmployees(role);
+  const canDecide = access.LEAVE === "MANAGE";
+  // The leave-types link is an HR job, not a manager's: managers
+  // decide requests but do not administer leave.
+  const canManage = canAdministerLeave(
+    role,
+    access.LEAVE,
+    explicit.has("LEAVE"),
+  );
   const own = await employees.findByUserId(userId, companyId);
   const status = STATUSES.includes(params.status as LeaveStatus)
     ? (params.status as LeaveStatus)

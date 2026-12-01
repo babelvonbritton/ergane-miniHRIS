@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import type { Role } from "@/generated/client";
 
 const ROLE_KEYS: Record<Role, string> = {
+  OWNER: "owner",
   C_LEVEL: "cLevel",
   DIRECTOR: "director",
   HR: "hr",
