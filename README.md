@@ -56,7 +56,7 @@ npm run dev
 | `NEXT_PUBLIC_CAREERS_URL` | Public careers URL, e.g. `https://ergane-careers.bvbritton.bond` |
 | `UPSTASH_REDIS_REST_URL` | Upstash Redis REST URL (login rate limiting) |
 | `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token |
-| `BLOB_READ_WRITE_TOKEN` | Vercel Blob read-write token (CV uploads; added automatically when the Blob store is created in the dashboard) |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob read-write token (CV uploads; added automatically when the Blob store is created in the dashboard). If the store was connected with the `ERGANE_` prefix, the variable is `ERGANE_BLOB_READ_WRITE_TOKEN` instead — the app accepts either name. |
 | `CRON_SECRET` | Secret the Vercel Cron sends to the daily purge route |
 
 Login rate limiting (10 sign-in/callback attempts per 10 minutes per
@@ -324,7 +324,9 @@ user's company, and every mutation writes an `AuditLog` row.
   dashboard (Storage → Create Storage → Blob, access Private,
   tick "Add a read-write token env var to this connection") —
   Vercel adds `BLOB_READ_WRITE_TOKEN` to the project
-  automatically, and no payment method is needed. Blob on the
+  automatically (or `ERGANE_BLOB_READ_WRITE_TOKEN` when the
+  store was connected with the `ERGANE_` prefix — the app
+  accepts either name), and no payment method is needed. Blob on the
   Hobby plan includes 1 GB of storage, 2,000 advanced operations
   (uploads, deletes, lists) and 10 GB of data transfer a month;
   if a limit is reached Blob access is blocked until the 30-day

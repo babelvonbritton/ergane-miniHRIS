@@ -7,9 +7,12 @@
 // below is the only part that touches the store.
 //
 // Env: BLOB_READ_WRITE_TOKEN, added automatically when the Blob
-// store is created in the Vercel dashboard. Without it, storage
-// is unavailable and the apply form refuses instead of
-// accepting applications with no CV.
+// store is created in the Vercel dashboard — or
+// ERGANE_BLOB_READ_WRITE_TOKEN, when the store was connected
+// with the ERGANE_ prefix. Either name works; the standard one
+// wins if both are set. Without a token, storage is unavailable
+// and the apply form refuses instead of accepting applications
+// with no CV.
 import { randomUUID } from "node:crypto";
 import {
   BlobNotFoundError,
@@ -55,12 +58,19 @@ export function cvKeyFor(postingId: string): string {
   return `cvs/${postingId}/${randomUUID()}.pdf`;
 }
 
+function readBlobToken(): string | undefined {
+  return (
+    process.env.BLOB_READ_WRITE_TOKEN ??
+    process.env.ERGANE_BLOB_READ_WRITE_TOKEN
+  );
+}
+
 export function isCvStorageConfigured(): boolean {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+  return Boolean(readBlobToken());
 }
 
 export function createCvStorage(): CvStorage | null {
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  const token = readBlobToken();
   if (!token) return null;
   return new BlobCvStorage(token);
 }
