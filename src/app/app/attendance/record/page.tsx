@@ -3,17 +3,25 @@ import Link from "next/link";
 import { toDateInput } from "@/lib/attendance";
 import { requireManageEmployees } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
-import { PrismaEmployeeRepository } from "@/lib/prisma-repositories";
+import {
+  PrismaCompanyRepository,
+  PrismaEmployeeRepository,
+} from "@/lib/prisma-repositories";
 import AttendanceForm from "../AttendanceForm";
 
 export default async function Page() {
   const t = await getTranslations("attendance");
   const { companyId } = await requireManageEmployees();
   const client = createPrismaClient();
+  const companies = new PrismaCompanyRepository(client);
   const employees = new PrismaEmployeeRepository(client);
-  const active = await employees.listByCompany(companyId, {
-    status: "ACTIVE",
-  });
+  const [timezone, active] = await Promise.all([
+    companies.findTimezone(companyId),
+    employees.listByCompany(companyId, {
+      status: "ACTIVE",
+    }),
+  ]);
+  const zone = timezone ?? "UTC";
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -25,7 +33,11 @@ export default async function Page() {
           {t("backHistory")}
         </Link>
       </div>
-      <p className="mt-1 text-sm text-muted">{t("timesUtc")}</p>
+      <p className="mt-1 text-sm text-muted">
+        {timezone
+          ? t("timesInZone", { zone: timezone })
+          : t("timesUtc")}
+      </p>
       <AttendanceForm
         mode="record"
         employees={active.map((employee) => ({
@@ -35,7 +47,7 @@ export default async function Page() {
         }))}
         initialValues={{
           employeeId: "",
-          date: toDateInput(new Date()),
+          date: toDateInput(new Date(), zone),
           inTime: "",
           outTime: "",
         }}

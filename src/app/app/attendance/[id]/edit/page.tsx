@@ -1,15 +1,14 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { toDateInput } from "@/lib/attendance";
+import { toDateInput, toTimeInput } from "@/lib/attendance";
 import { requireManageEmployees } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
-import { PrismaAttendanceRepository } from "@/lib/prisma-repositories";
+import {
+  PrismaAttendanceRepository,
+  PrismaCompanyRepository,
+} from "@/lib/prisma-repositories";
 import AttendanceForm from "../../AttendanceForm";
-
-function toTimeInput(date: Date | null): string {
-  return date ? date.toISOString().slice(11, 16) : "";
-}
 
 export default async function Page({
   params,
@@ -21,8 +20,13 @@ export default async function Page({
   const { id } = await params;
   const client = createPrismaClient();
   const attendance = new PrismaAttendanceRepository(client);
-  const record = await attendance.findById(id, companyId);
+  const companies = new PrismaCompanyRepository(client);
+  const [record, timezone] = await Promise.all([
+    attendance.findById(id, companyId),
+    companies.findTimezone(companyId),
+  ]);
   if (!record) notFound();
+  const zone = timezone ?? "UTC";
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -34,16 +38,20 @@ export default async function Page({
           {t("backHistory")}
         </Link>
       </div>
-      <p className="mt-1 text-sm text-muted">{t("timesUtc")}</p>
+      <p className="mt-1 text-sm text-muted">
+        {timezone
+          ? t("timesInZone", { zone: timezone })
+          : t("timesUtc")}
+      </p>
       <AttendanceForm
         mode="update"
         recordId={record.id}
         employeeName={`${record.employeeName} (${record.employeeCode})`}
         initialValues={{
           employeeId: record.employeeId,
-          date: toDateInput(record.checkedInAt),
-          inTime: toTimeInput(record.checkedInAt),
-          outTime: toTimeInput(record.checkedOutAt),
+          date: toDateInput(record.checkedInAt, zone),
+          inTime: toTimeInput(record.checkedInAt, zone),
+          outTime: toTimeInput(record.checkedOutAt, zone),
         }}
       />
     </main>

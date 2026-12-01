@@ -49,16 +49,16 @@ export default function ThemeToggle() {
   return (
     <button
       type="button"
-      className="theme-toggle inline-flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+      className="theme-toggle rounded-full border border-border motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
       onClick={toggle}
     >
-      <span className="theme-option-dark items-center gap-2">
-        <span aria-hidden="true">☾</span>
-        <span>{t("switchToDark")}</span>
+      <span className="theme-toggle-knob" aria-hidden="true">
+        <span className="theme-option-dark">☾</span>
+        <span className="theme-option-light">☀</span>
       </span>
-      <span className="theme-option-light items-center gap-2">
-        <span aria-hidden="true">☀</span>
-        <span>{t("switchToLight")}</span>
+      <span className="sr-only theme-option-dark">{t("switchToDark")}</span>
+      <span className="sr-only theme-option-light">
+        {t("switchToLight")}
       </span>
     </button>
   );

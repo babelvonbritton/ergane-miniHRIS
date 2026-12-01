@@ -5,7 +5,7 @@ import {
   requireCompany,
   requireManageEmployees,
 } from "@/lib/auth-helpers";
-import { dayRange } from "@/lib/attendance";
+import { dayRange, parseWallTimeInZone } from "@/lib/attendance";
 import { distanceMeters, isWithinRadius } from "@/lib/geo";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -187,8 +187,6 @@ export type AttendanceFormState = {
   values: AttendanceFormValues;
 };
 
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-
 function readAttendanceValues(formData: FormData): AttendanceFormValues {
   return {
     employeeId: text(formData, "employeeId"),
@@ -196,12 +194,6 @@ function readAttendanceValues(formData: FormData): AttendanceFormValues {
     inTime: text(formData, "inTime"),
     outTime: text(formData, "outTime"),
   };
-}
-
-function parseWallTime(date: string, time: string): Date | null {
-  if (!date || !TIME_PATTERN.test(time)) return null;
-  const parsed = new Date(`${date}T${time}:00.000Z`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 export async function recordAttendance(
@@ -214,11 +206,19 @@ export async function recordAttendance(
   if (!values.employeeId) errors.employeeId = "required";
   if (!values.date || Number.isNaN(Date.parse(values.date)))
     errors.date = "required";
-  const checkedInAt = parseWallTime(values.date, values.inTime);
+  // The submitted date and time are wall times in the company
+  // timezone; the stored instant is their UTC equivalent.
+  const { companies } = stores();
+  const timezone = (await companies.findTimezone(companyId)) ?? "UTC";
+  const checkedInAt = parseWallTimeInZone(
+    values.date,
+    values.inTime,
+    timezone,
+  );
   if (!checkedInAt) errors.inTime = "required";
   let checkedOutAt: Date | null = null;
   if (values.outTime) {
-    checkedOutAt = parseWallTime(values.date, values.outTime);
+    checkedOutAt = parseWallTimeInZone(values.date, values.outTime, timezone);
     if (!checkedOutAt) errors.outTime = "invalid";
     else if (checkedInAt && checkedOutAt <= checkedInAt)
       errors.outTime = "beforeIn";
@@ -277,11 +277,19 @@ export async function updateAttendance(
   const errors: AttendanceFormState["errors"] = {};
   if (!values.date || Number.isNaN(Date.parse(values.date)))
     errors.date = "required";
-  const checkedInAt = parseWallTime(values.date, values.inTime);
+  // The submitted date and time are wall times in the company
+  // timezone; the stored instant is their UTC equivalent.
+  const { companies } = stores();
+  const timezone = (await companies.findTimezone(companyId)) ?? "UTC";
+  const checkedInAt = parseWallTimeInZone(
+    values.date,
+    values.inTime,
+    timezone,
+  );
   if (!checkedInAt) errors.inTime = "required";
   let checkedOutAt: Date | null = null;
   if (values.outTime) {
-    checkedOutAt = parseWallTime(values.date, values.outTime);
+    checkedOutAt = parseWallTimeInZone(values.date, values.outTime, timezone);
     if (!checkedOutAt) errors.outTime = "invalid";
     else if (checkedInAt && checkedOutAt <= checkedInAt)
       errors.outTime = "beforeIn";
