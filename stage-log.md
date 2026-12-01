@@ -250,3 +250,15 @@ Package name `ergane`, version `0.1.0`. Fresh project, no remote repo yet.
   missing, so React has nothing to duplicate. Verified after the
   change: exactly one meta in fresh, dark, and light states, and the
   toggle shows one option in each.
+
+## Login lockup alignment (2026-12-01, Rein)
+
+- Deleted the "Ergane HRIS Solutions" line under the login lockup.
+- Lockup is now left-aligned: its left edge equals the sign-in card's
+  left edge (wrapper `w-full items-start`). Width `w-[77%]` — the
+  tagline sits at 65% across the cropped image, so 77% of the card
+  width puts the tagline's center on the card's center line at any
+  viewport (verified: tagline center 640.3 vs card center 640.0 at
+  1280px). Also removed the now-unused `login.tagline` key from
+  messages/en.json and messages/id.json (tagline is baked into the
+  image).
