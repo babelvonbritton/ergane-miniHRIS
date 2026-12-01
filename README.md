@@ -110,6 +110,19 @@ user's company, and every mutation writes an `AuditLog` row.
 - No employee record is ever deleted: leaving is a status change, so
   history stays in the audit log.
 
+## Roles
+
+- **C-Level**: runs the whole system and is the only role that may
+  change another user's role, including a Director's.
+- **Director**: powerful inside their own company only. Every read
+  and write is scoped to the Director's company, so another
+  company's data — including its settings — is never visible.
+- **HR**: manages the human-resources scope (employees, attendance
+  records, leave records) and records managers' reports and
+  approvals.
+- **Manager**: reads their company's people data; approves leave.
+- **Employee**: sees only their own record.
+
 ## Rendering notes
 
 - Every route reads the locale cookie or the session, so the app

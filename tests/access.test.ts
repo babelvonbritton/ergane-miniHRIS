@@ -1,13 +1,31 @@
 import { test, expect } from "vitest";
-import { canManageEmployees } from "../src/lib/access";
+import {
+  canChangeRoles,
+  canManageEmployees,
+  isCLevel,
+} from "../src/lib/access";
 
-test("platform admin, company admin and HR may manage employees", () => {
-  expect(canManageEmployees("PLATFORM_ADMIN")).toBe(true);
-  expect(canManageEmployees("COMPANY_ADMIN")).toBe(true);
+test("C-Level, Director and HR may manage employees", () => {
+  expect(canManageEmployees("C_LEVEL")).toBe(true);
+  expect(canManageEmployees("DIRECTOR")).toBe(true);
   expect(canManageEmployees("HR")).toBe(true);
 });
 
 test("manager and employee may not manage employees", () => {
   expect(canManageEmployees("MANAGER")).toBe(false);
   expect(canManageEmployees("EMPLOYEE")).toBe(false);
+});
+
+test("only C-Level is C-Level", () => {
+  expect(isCLevel("C_LEVEL")).toBe(true);
+  expect(isCLevel("DIRECTOR")).toBe(false);
+  expect(isCLevel("HR")).toBe(false);
+});
+
+test("only C-Level may change roles", () => {
+  expect(canChangeRoles("C_LEVEL")).toBe(true);
+  expect(canChangeRoles("DIRECTOR")).toBe(false);
+  expect(canChangeRoles("HR")).toBe(false);
+  expect(canChangeRoles("MANAGER")).toBe(false);
+  expect(canChangeRoles("EMPLOYEE")).toBe(false);
 });

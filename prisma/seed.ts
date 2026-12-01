@@ -23,11 +23,11 @@ async function main() {
   // Upserted by email, so re-running the seed never duplicates it.
   await prisma.user.upsert({
     where: { email: "alzamakbar2510@gmail.com" },
-    update: { role: "PLATFORM_ADMIN", companyId: company.id, active: true },
+    update: { role: "C_LEVEL", companyId: company.id, active: true },
     create: {
       email: "alzamakbar2510@gmail.com",
       name: "Alzam A",
-      role: "PLATFORM_ADMIN",
+      role: "C_LEVEL",
       companyId: company.id,
       active: true,
     },
@@ -231,7 +231,7 @@ async function main() {
 
   console.log(`Seeded demo company "${COMPANY_NAME}" (${company.id}).`);
   console.log(
-    `Seeded owner admin "alzamakbar2510@gmail.com" (PLATFORM_ADMIN).`,
+    `Seeded owner admin "alzamakbar2510@gmail.com" (C_LEVEL).`,
   );
 }
 

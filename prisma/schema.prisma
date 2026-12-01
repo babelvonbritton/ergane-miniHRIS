@@ -8,8 +8,8 @@ datasource db {
 }
 
 enum Role {
-  PLATFORM_ADMIN
-  COMPANY_ADMIN
+  C_LEVEL
+  DIRECTOR
   HR
   MANAGER
   EMPLOYEE
