@@ -4,14 +4,17 @@ import Google from "next-auth/providers/google";
 import type { Role } from "@/generated/client";
 import { createPrismaClient } from "@/lib/prisma";
 import {
+  PrismaEmployeeRepository,
   PrismaInvitationRepository,
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
+import { acceptInvitation } from "@/lib/invitations";
 import { checkRegistration } from "@/lib/registration";
 
 const prisma = createPrismaClient();
 const users = new PrismaUserRepository(prisma);
 const invitations = new PrismaInvitationRepository(prisma);
+const employees = new PrismaEmployeeRepository(prisma);
 
 export type { Role };
 
@@ -59,7 +62,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async jwt({ token, user }): Promise<JWT> {
       if (user?.email) {
-        const dbUser = await users.findByEmail(user.email);
+        let dbUser = await users.findByEmail(user.email);
+        if (!dbUser) {
+          // First sign-in of an invited person: create their User
+          // row from the invitation (and link their employee record
+          // by email). After this, findByEmail finds them, so the
+          // creation runs exactly once.
+          dbUser = await acceptInvitation(
+            { users, invitations, employees },
+            user.email,
+            user.name ?? undefined,
+          );
+        }
         if (dbUser) {
           token.id = dbUser.id;
           token.role = dbUser.role;

@@ -11,6 +11,7 @@ import {
   renamePosition,
   type OrgFormState,
 } from "../actions";
+import Select from "@/components/Select";
 
 function initialOrgState(): OrgFormState {
   return { ok: false, errors: {}, values: { name: "", departmentId: "" } };
@@ -182,11 +183,10 @@ export function NewPositionForm({
           }
           className={`${inputClass} flex-1`}
         />
-        <select
+        <Select
           name="departmentId"
           aria-label={t("fields.department")}
           defaultValue=""
-          className="rounded-lg border border-border bg-surface px-3 py-2"
         >
           <option value="">{t("fields.noDepartmentOption")}</option>
           {departments.map((department) => (
@@ -194,7 +194,7 @@ export function NewPositionForm({
               {department.name}
             </option>
           ))}
-        </select>
+        </Select>
         <button type="submit" disabled={isPending} className={pillClass}>
           {isPending ? t("saving") : t("addPosition")}
         </button>
@@ -256,11 +256,10 @@ export function PositionRow({
           aria-invalid={!!renameState.errors.name}
           className={inputClass}
         />
-        <select
+        <Select
           name="departmentId"
           aria-label={t("fields.department")}
           defaultValue={departmentId ?? ""}
-          className="rounded-lg border border-border bg-surface px-3 py-2"
         >
           <option value="">{t("fields.noDepartmentOption")}</option>
           {departments.map((department) => (
@@ -268,7 +267,7 @@ export function PositionRow({
               {department.name}
             </option>
           ))}
-        </select>
+        </Select>
         <p className="text-sm text-muted">
           {counts}
           {inUse ? ` · ${t("inUse")}` : ""}

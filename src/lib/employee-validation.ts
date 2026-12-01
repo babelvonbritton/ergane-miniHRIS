@@ -5,7 +5,6 @@
 export type EmployeeFormValues = {
   fullName: string;
   email: string;
-  employeeCode: string;
   departmentId: string;
   positionId: string;
   joinDate: string;
@@ -16,7 +15,6 @@ export type EmployeeFormErrors = Partial<
 >;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CODE_PATTERN = /^[A-Za-z0-9-]{1,20}$/;
 
 export function validateEmployeeForm(
   values: EmployeeFormValues,
@@ -29,9 +27,6 @@ export function validateEmployeeForm(
   if (!email) errors.email = "required";
   else if (email.length > 254) errors.email = "tooLong";
   else if (!EMAIL_PATTERN.test(email)) errors.email = "invalid";
-  const employeeCode = values.employeeCode.trim();
-  if (!employeeCode) errors.employeeCode = "required";
-  else if (!CODE_PATTERN.test(employeeCode)) errors.employeeCode = "invalid";
   if (!values.departmentId) errors.departmentId = "required";
   if (!values.positionId) errors.positionId = "required";
   if (!values.joinDate) errors.joinDate = "required";
@@ -60,14 +55,21 @@ export function validatePositionForm(values: {
   return errors;
 }
 
-// Next free code after the ones a company already uses. Codes that
-// do not look like EMP-123 are ignored, so a company that codes
-// differently still gets a sensible suggestion.
-export function suggestEmployeeCode(existingCodes: string[]): string {
+// Next free code after the ones a company already uses, under the
+// company's prefix (a company setting, never a form field). Codes
+// that do not look like PREFIX-123 are ignored, so a company that
+// coded differently still gets a sensible suggestion.
+export function suggestEmployeeCode(
+  prefix: string,
+  existingCodes: string[],
+): string {
   let max = 0;
+  const pattern = new RegExp(
+    `^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d+)$`,
+  );
   for (const code of existingCodes) {
-    const match = /^EMP-(\d+)$/.exec(code);
+    const match = pattern.exec(code);
     if (match) max = Math.max(max, Number(match[1]));
   }
-  return `EMP-${String(max + 1).padStart(3, "0")}`;
+  return `${prefix}-${String(max + 1).padStart(3, "0")}`;
 }

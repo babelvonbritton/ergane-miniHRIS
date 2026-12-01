@@ -9,6 +9,8 @@ import {
   type EmployeeFormState,
 } from "./actions";
 import type { EmployeeFormValues } from "@/lib/employee-validation";
+import DatePicker from "@/components/DatePicker";
+import Select from "@/components/Select";
 
 const inputClass =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 aria-invalid:border-danger";
@@ -28,6 +30,7 @@ function FieldError({ id, code }: { id: string; code?: string }) {
 export default function EmployeeForm({
   mode,
   employeeId,
+  assignedCode,
   initialValues,
   departments,
   positions,
@@ -35,6 +38,7 @@ export default function EmployeeForm({
 }: {
   mode: "create" | "edit";
   employeeId?: string;
+  assignedCode: string;
   initialValues: EmployeeFormValues;
   departments: { id: string; name: string }[];
   positions: { id: string; name: string; departmentId: string | null }[];
@@ -113,34 +117,15 @@ export default function EmployeeForm({
         <FieldError id="email-error" code={errors.email} />
       </div>
       <div>
-        <label htmlFor="employeeCode" className={labelClass}>
-          {t("fields.employeeCode")}
-        </label>
-        <input
-          id="employeeCode"
-          name="employeeCode"
-          type="text"
-          autoComplete="off"
-          defaultValue={state.values.employeeCode}
-          aria-invalid={!!errors.employeeCode}
-          aria-describedby={
-            errors.employeeCode ? "employeeCode-error" : "employeeCode-hint"
-          }
-          className={inputClass}
-        />
-        {errors.employeeCode ? (
-          <FieldError id="employeeCode-error" code={errors.employeeCode} />
-        ) : (
-          <p id="employeeCode-hint" className="mt-1 text-sm text-muted">
-            {t("fields.codeHint")}
-          </p>
-        )}
+        <p className={labelClass}>{t("fields.employeeCode")}</p>
+        <p className="font-medium">{assignedCode}</p>
+        <p className="mt-1 text-sm text-muted">{t("fields.codeHint")}</p>
       </div>
       <div>
         <label htmlFor="departmentId" className={labelClass}>
           {t("fields.department")}
         </label>
-        <select
+        <Select
           id="departmentId"
           name="departmentId"
           value={departmentId}
@@ -149,7 +134,6 @@ export default function EmployeeForm({
           aria-describedby={
             errors.departmentId ? "departmentId-error" : undefined
           }
-          className={inputClass}
         >
           <option value="">{t("fields.noDepartment")}</option>
           {departments.map((department) => (
@@ -157,21 +141,20 @@ export default function EmployeeForm({
               {department.name}
             </option>
           ))}
-        </select>
+        </Select>
         <FieldError id="departmentId-error" code={errors.departmentId} />
       </div>
       <div>
         <label htmlFor="positionId" className={labelClass}>
           {t("fields.position")}
         </label>
-        <select
+        <Select
           id="positionId"
           name="positionId"
           value={positionId}
           onChange={(event) => setPositionId(event.target.value)}
           aria-invalid={!!errors.positionId}
           aria-describedby={errors.positionId ? "positionId-error" : undefined}
-          className={inputClass}
         >
           <option value="">{t("fields.noPosition")}</option>
           {visiblePositions.map((position) => (
@@ -179,21 +162,19 @@ export default function EmployeeForm({
               {position.name}
             </option>
           ))}
-        </select>
+        </Select>
         <FieldError id="positionId-error" code={errors.positionId} />
       </div>
       <div>
         <label htmlFor="joinDate" className={labelClass}>
           {t("fields.joinDate")}
         </label>
-        <input
+        <DatePicker
           id="joinDate"
           name="joinDate"
-          type="date"
           defaultValue={state.values.joinDate}
-          aria-invalid={!!errors.joinDate}
-          aria-describedby={errors.joinDate ? "joinDate-error" : undefined}
-          className={inputClass}
+          ariaInvalid={!!errors.joinDate}
+          describedBy={errors.joinDate ? "joinDate-error" : undefined}
         />
         <FieldError id="joinDate-error" code={errors.joinDate} />
       </div>

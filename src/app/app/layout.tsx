@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import AppNav from "@/components/AppNav";
 import ErganeLockup from "@/components/ErganeLockup";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import RoleBadge from "@/components/RoleBadge";
 import ThemeToggle from "@/components/ThemeToggle";
 import { signOutAction } from "@/lib/actions";
 import { requireSession } from "@/lib/auth-helpers";
@@ -32,8 +33,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </div>
       <div className="flex min-h-dvh flex-col">
         <header className="flex flex-wrap items-center justify-end gap-2 border-b border-border p-3">
-          <span className="me-auto truncate text-sm text-muted">
-            {session.user.email}
+          <span className="me-auto flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm text-muted">
+              {session.user.email}
+            </span>
+            <RoleBadge role={session.user.role} />
           </span>
           <LanguageSwitcher />
           <ThemeToggle />

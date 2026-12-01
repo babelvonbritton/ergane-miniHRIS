@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 import { setEmployeeStatus, type StatusFormState } from "../actions";
 import type { EmploymentStatus } from "@/generated/client";
+import Select from "@/components/Select";
 
 export default function StatusForm({
   employeeId,
@@ -23,16 +24,15 @@ export default function StatusForm({
         {t("changeStatus")}
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <select
+        <Select
           id="status"
           name="status"
           defaultValue={currentStatus}
-          className="rounded-lg border border-border bg-surface px-3 py-2"
         >
           <option value="ACTIVE">{t("status.active")}</option>
           <option value="ON_LEAVE">{t("status.onLeave")}</option>
           <option value="RESIGNED">{t("status.resigned")}</option>
-        </select>
+        </Select>
         <button
           type="submit"
           disabled={isPending}

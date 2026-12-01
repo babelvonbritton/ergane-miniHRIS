@@ -40,10 +40,10 @@ export default async function Page({
       <EmployeeForm
         mode="edit"
         employeeId={record.id}
+        assignedCode={record.employeeCode}
         initialValues={{
           fullName: record.fullName,
           email: record.email,
-          employeeCode: record.employeeCode,
           departmentId: record.department.id,
           positionId: record.position.id,
           joinDate: record.joinDate.toISOString().slice(0, 10),

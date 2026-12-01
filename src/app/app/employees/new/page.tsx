@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireManageEmployees } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
+  PrismaCompanyRepository,
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
   PrismaPositionRepository,
@@ -17,10 +18,12 @@ export default async function Page() {
   const departments = new PrismaDepartmentRepository(client);
   const positions = new PrismaPositionRepository(client);
   const employees = new PrismaEmployeeRepository(client);
-  const [departmentRows, positionRows, codes] = await Promise.all([
+  const companies = new PrismaCompanyRepository(client);
+  const [departmentRows, positionRows, codes, company] = await Promise.all([
     departments.listByCompany(companyId),
     positions.listByCompany(companyId),
     employees.listCodes(companyId),
+    companies.findById(companyId),
   ]);
   const hasOrg = departmentRows.length > 0 && positionRows.length > 0;
   return (
@@ -45,10 +48,13 @@ export default async function Page() {
       ) : (
         <EmployeeForm
           mode="create"
+          assignedCode={suggestEmployeeCode(
+            company?.employeeCodePrefix ?? "EMP",
+            codes,
+          )}
           initialValues={{
             fullName: "",
             email: "",
-            employeeCode: suggestEmployeeCode(codes),
             departmentId: "",
             positionId: "",
             joinDate: "",

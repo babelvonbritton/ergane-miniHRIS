@@ -11,6 +11,9 @@ function fakeUsers(records: UserRecord[]): UserLookup {
   return {
     findByEmail: async (email) =>
       records.find((record) => record.email === email) ?? null,
+    create: async () => {
+      throw new Error("fake users cannot create");
+    },
   };
 }
 
@@ -20,6 +23,7 @@ function fakeInvitations(records: InvitationRecord[]): InvitationLookup {
       records.find(
         (record) => record.email === email && record.expiresAt > new Date(),
       ) ?? null,
+    accept: async () => {},
   };
 }
 
@@ -49,6 +53,8 @@ test("inactive user with a valid invitation is allowed", async () => {
         {
           id: "i1",
           email: "ana@example.id",
+          role: "EMPLOYEE",
+          companyId: "c1",
           expiresAt: new Date(Date.now() + 3600000),
         },
       ]),
@@ -74,6 +80,8 @@ test("expired invitation is denied", async () => {
         {
           id: "i2",
           email: "late@example.id",
+          role: "EMPLOYEE",
+          companyId: "c1",
           expiresAt: new Date(Date.now() - 1000),
         },
       ]),

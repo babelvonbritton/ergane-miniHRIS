@@ -10,7 +10,6 @@ import {
 const valid: EmployeeFormValues = {
   fullName: "Andi Pratama",
   email: "andi@contoh.id",
-  employeeCode: "EMP-001",
   departmentId: "d1",
   positionId: "p1",
   joinDate: "2024-01-15",
@@ -24,7 +23,6 @@ test("blank fields report required", () => {
   const errors = validateEmployeeForm({
     fullName: "  ",
     email: "",
-    employeeCode: "",
     departmentId: "",
     positionId: "",
     joinDate: "",
@@ -32,7 +30,6 @@ test("blank fields report required", () => {
   expect(errors).toEqual({
     fullName: "required",
     email: "required",
-    employeeCode: "required",
     departmentId: "required",
     positionId: "required",
     joinDate: "required",
@@ -43,15 +40,6 @@ test("a malformed email reports invalid", () => {
   expect(validateEmployeeForm({ ...valid, email: "andi@" }).email).toBe(
     "invalid",
   );
-});
-
-test("a code with spaces or slashes reports invalid", () => {
-  expect(validateEmployeeForm({ ...valid, employeeCode: "EMP 1" }).employeeCode).toBe(
-    "invalid",
-  );
-  expect(
-    validateEmployeeForm({ ...valid, employeeCode: "EMP/1" }).employeeCode,
-  ).toBe("invalid");
 });
 
 test("an unparseable join date reports invalid", () => {
@@ -83,11 +71,12 @@ test("position names must be present and short", () => {
   );
 });
 
-test("the next code follows the highest EMP number", () => {
-  expect(suggestEmployeeCode(["EMP-001", "EMP-002", "EMP-005"])).toBe(
+test("the next code follows the highest number under the prefix", () => {
+  expect(suggestEmployeeCode("EMP", ["EMP-001", "EMP-002", "EMP-005"])).toBe(
     "EMP-006",
   );
-  expect(suggestEmployeeCode([])).toBe("EMP-001");
-  expect(suggestEmployeeCode(["ABC-9", "EMP-012"])).toBe("EMP-013");
-  expect(suggestEmployeeCode(["EMP-999"])).toBe("EMP-1000");
+  expect(suggestEmployeeCode("EMP", [])).toBe("EMP-001");
+  expect(suggestEmployeeCode("EMP", ["ABC-9", "EMP-012"])).toBe("EMP-013");
+  expect(suggestEmployeeCode("EMP", ["EMP-999"])).toBe("EMP-1000");
+  expect(suggestEmployeeCode("KRY", ["KRY-003", "EMP-009"])).toBe("KRY-004");
 });

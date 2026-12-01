@@ -101,14 +101,40 @@ user's company, and every mutation writes an `AuditLog` row.
   straight to its own record.
 - Detail (`/app/employees/[id]`): code, email, department, position,
   join date, status, whether the employee has a sign-in account.
-  HR, company admins and platform admins can edit and change status
+  HR, Directors and C-Level can edit and change status
   (Active / On leave / Resigned).
-- New (`/app/employees/new`): the code is suggested as the next
-  EMP-###; email and code must be unique per company.
+- New (`/app/employees/new`): the code is assigned by the server as
+  the next number under the company's prefix (see below); email must
+  be unique per company.
 - Organization (`/app/employees/organization`): departments and
   positions. Rename any time; delete only while nothing uses them.
 - No employee record is ever deleted: leaving is a status change, so
   history stays in the audit log.
+
+## Employee codes
+
+- The prefix (`EMP`) is a company setting
+  (`Company.employeeCodePrefix`), edited in Settings — never in a
+  form. The server assigns the next free number at creation (and
+  retries if two creates race on the same number). A code never
+  changes after creation.
+- Indexes are fine-grained: the employee, attendance, audit-log and
+  invitation tables carry composite indexes for the filters the app
+  actually runs (company + email/status/department, company +
+  checked-in date, and so on), not just a company-only index.
+
+## Access
+
+- An employee record's email alone grants nothing. Access needs a
+  User row or a valid invitation carrying a role and a company.
+  Invitations are created in Settings (user management); the first
+  sign-in of an invited person creates their User row from the
+  invitation, marks it accepted, and links the matching employee
+  record by email, so the EMPLOYEE role sees its own record.
+- Without a User row or a valid invitation, Google sign-in is
+  refused and the visitor lands on `/not-registered`.
+- The signed-in user's role is shown as a badge next to their email
+  in the app header.
 
 ## Roles
 
@@ -144,6 +170,20 @@ user's company, and every mutation writes an `AuditLog` row.
   unaffected.
 - GPS spoofing cannot be fully stopped from a web app: the coords
   and accuracy are recorded with the check-in for the audit trail.
+
+## Controls
+
+- No native browser select, date or time picker is used anywhere.
+  Dropdowns go through `src/components/Select.tsx` (`appearance:
+  base-select` styling, so the control looks custom while the
+  browser keeps keyboard navigation and form integration). Dates
+  use `src/components/DatePicker.tsx` and times use
+  `src/components/TimePicker.tsx` (custom popovers with a hidden
+  input carrying the value). This is a standing rule for all future
+  projects, not just Ergane.
+- The company timezone setting (a hand-picked IANA zone, defaulting
+  to the device zone, like Olaseena) comes with the Settings module;
+  until then, attendance times stay UTC wall times.
 
 ## Rendering notes
 

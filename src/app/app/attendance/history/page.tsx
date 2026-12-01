@@ -12,6 +12,8 @@ import {
   PrismaAttendanceRepository,
   PrismaEmployeeRepository,
 } from "@/lib/prisma-repositories";
+import DatePicker from "@/components/DatePicker";
+import Select from "@/components/Select";
 import HistoryDeleteButton from "./HistoryDeleteButton";
 
 export default async function Page({
@@ -58,20 +60,14 @@ export default async function Page({
       <form method="get" className="mt-6 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm font-medium">
           {t("date")}
-          <input
-            type="date"
-            name="date"
-            defaultValue={date}
-            className="rounded-xl border border-border bg-surface px-3 py-2"
-          />
+          <DatePicker id="date" name="date" defaultValue={date} />
         </label>
         {manage && (
           <label className="flex flex-col gap-1 text-sm font-medium">
             {t("employee")}
-            <select
+            <Select
               name="employeeId"
               defaultValue={employeeId}
-              className="rounded-xl border border-border bg-surface px-3 py-2"
             >
               <option value="">{t("allEmployees")}</option>
               {allEmployees.map((employee) => (
@@ -79,7 +75,7 @@ export default async function Page({
                   {employee.fullName} ({employee.employeeCode})
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
         <button

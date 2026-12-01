@@ -5,6 +5,7 @@ import type {
   AttendanceStore,
   AuditEntry,
   AuditLogWriter,
+  CompanyRecord,
   CompanyStore,
   DepartmentRecord,
   DepartmentStore,
@@ -17,6 +18,7 @@ import type {
   JobPostingRecord,
   JobPostingStore,
   LeaveRequestStore,
+  NewUser,
   OfficeLocation,
   PositionRecord,
   PositionStore,
@@ -40,6 +42,26 @@ export class PrismaUserRepository implements UserLookup {
       },
     });
   }
+
+  async create(input: NewUser): Promise<UserRecord> {
+    const created = await this.client.user.create({
+      data: {
+        email: input.email,
+        name: input.name,
+        role: input.role,
+        companyId: input.companyId,
+        active: true,
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        companyId: true,
+        active: true,
+      },
+    });
+    return created;
+  }
 }
 
 export class PrismaInvitationRepository implements InvitationLookup {
@@ -48,7 +70,20 @@ export class PrismaInvitationRepository implements InvitationLookup {
   findValidByEmail(email: string): Promise<InvitationRecord | null> {
     return this.client.invitation.findFirst({
       where: { email, expiresAt: { gt: new Date() } },
-      select: { id: true, email: true, expiresAt: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        companyId: true,
+        expiresAt: true,
+      },
+    });
+  }
+
+  async accept(id: string): Promise<void> {
+    await this.client.invitation.update({
+      where: { id },
+      data: { acceptedAt: new Date() },
     });
   }
 }
@@ -152,7 +187,7 @@ export class PrismaEmployeeRepository implements EmployeeStore {
   async update(
     id: string,
     companyId: string,
-    input: EmployeeInput,
+    input: Omit<EmployeeInput, "employeeCode">,
   ): Promise<EmployeeRecord> {
     const existing = await this.findById(id, companyId);
     if (!existing) throw new RecordNotFoundError("Employee");
@@ -174,6 +209,19 @@ export class PrismaEmployeeRepository implements EmployeeStore {
       where: { id },
       data: { status },
       select: employeeSelect,
+    });
+  }
+
+  async linkUser(
+    id: string,
+    companyId: string,
+    userId: string,
+  ): Promise<void> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("Employee");
+    await this.client.employee.update({
+      where: { id },
+      data: { userId },
     });
   }
 }
@@ -524,6 +572,20 @@ export class PrismaAttendanceRepository implements AttendanceStore {
 
 export class PrismaCompanyRepository implements CompanyStore {
   constructor(private readonly client: PrismaClient) {}
+
+  findById(companyId: string): Promise<CompanyRecord | null> {
+    return this.client.company.findUnique({
+      where: { id: companyId },
+      select: {
+        id: true,
+        name: true,
+        employeeCodePrefix: true,
+        officeLat: true,
+        officeLng: true,
+        officeRadiusM: true,
+      },
+    });
+  }
 
   findOffice(companyId: string): Promise<OfficeLocation | null> {
     return this.client.company.findUnique({

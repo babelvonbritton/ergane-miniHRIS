@@ -9,6 +9,7 @@ import {
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
 } from "@/lib/prisma-repositories";
+import Select from "@/components/Select";
 import StatusPill from "./StatusPill";
 
 const STATUSES: EmploymentStatus[] = ["ACTIVE", "ON_LEAVE", "RESIGNED"];
@@ -97,11 +98,10 @@ export default async function Page({
         <label htmlFor="status" className="sr-only">
           {t("allStatuses")}
         </label>
-        <select
+        <Select
           id="status"
           name="status"
           defaultValue={params.status ?? ""}
-          className="rounded-lg border border-border bg-surface px-3 py-2"
         >
           <option value="">{t("allStatuses")}</option>
           {STATUSES.map((value) => (
@@ -109,15 +109,14 @@ export default async function Page({
               {t(`status.${value === "ACTIVE" ? "active" : value === "ON_LEAVE" ? "onLeave" : "resigned"}`)}
             </option>
           ))}
-        </select>
+        </Select>
         <label htmlFor="departmentId" className="sr-only">
           {t("allDepartments")}
         </label>
-        <select
+        <Select
           id="departmentId"
           name="departmentId"
           defaultValue={params.departmentId ?? ""}
-          className="rounded-lg border border-border bg-surface px-3 py-2"
         >
           <option value="">{t("allDepartments")}</option>
           {departmentRows.map((department) => (
@@ -125,7 +124,7 @@ export default async function Page({
               {department.name}
             </option>
           ))}
-        </select>
+        </Select>
         <button
           type="submit"
           className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"

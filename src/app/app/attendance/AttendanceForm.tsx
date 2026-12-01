@@ -3,6 +3,9 @@
 import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import DatePicker from "@/components/DatePicker";
+import Select from "@/components/Select";
+import TimePicker from "@/components/TimePicker";
 import {
   recordAttendance,
   updateAttendance,
@@ -51,7 +54,7 @@ export default function AttendanceForm({
           <label htmlFor="employeeId" className="text-sm font-medium">
             {t("employee")}
           </label>
-          <select
+          <Select
             id="employeeId"
             name="employeeId"
             defaultValue={values.employeeId}
@@ -59,7 +62,6 @@ export default function AttendanceForm({
             aria-describedby={
               state.errors.employeeId ? "employeeId-error" : undefined
             }
-            className="rounded-xl border border-border bg-surface px-3 py-2"
           >
             <option value="">{t("employee")}</option>
             {(employees ?? []).map((employee) => (
@@ -67,7 +69,7 @@ export default function AttendanceForm({
                 {employee.fullName} ({employee.employeeCode})
               </option>
             ))}
-          </select>
+          </Select>
           <span id="employeeId-error">
             <FieldError code={state.errors.employeeId} />
           </span>
@@ -83,14 +85,12 @@ export default function AttendanceForm({
         <label htmlFor="date" className="text-sm font-medium">
           {t("date")}
         </label>
-        <input
+        <DatePicker
           id="date"
           name="date"
-          type="date"
           defaultValue={values.date}
-          aria-invalid={state.errors.date ? true : undefined}
-          aria-describedby={state.errors.date ? "date-error" : undefined}
-          className="rounded-xl border border-border bg-surface px-3 py-2"
+          ariaInvalid={state.errors.date ? true : undefined}
+          describedBy={state.errors.date ? "date-error" : undefined}
         />
         <span id="date-error">
           <FieldError code={state.errors.date} />
@@ -102,14 +102,12 @@ export default function AttendanceForm({
           <label htmlFor="inTime" className="text-sm font-medium">
             {t("inTime")}
           </label>
-          <input
+          <TimePicker
             id="inTime"
             name="inTime"
-            type="time"
             defaultValue={values.inTime}
-            aria-invalid={state.errors.inTime ? true : undefined}
-            aria-describedby={state.errors.inTime ? "inTime-error" : undefined}
-            className="rounded-xl border border-border bg-surface px-3 py-2"
+            ariaInvalid={state.errors.inTime ? true : undefined}
+            describedBy={state.errors.inTime ? "inTime-error" : undefined}
           />
           <span id="inTime-error">
             <FieldError code={state.errors.inTime} />
@@ -119,16 +117,14 @@ export default function AttendanceForm({
           <label htmlFor="outTime" className="text-sm font-medium">
             {t("outTimeOptional")}
           </label>
-          <input
+          <TimePicker
             id="outTime"
             name="outTime"
-            type="time"
             defaultValue={values.outTime}
-            aria-invalid={state.errors.outTime ? true : undefined}
-            aria-describedby={
+            ariaInvalid={state.errors.outTime ? true : undefined}
+            describedBy={
               state.errors.outTime ? "outTime-error" : undefined
             }
-            className="rounded-xl border border-border bg-surface px-3 py-2"
           />
           <span id="outTime-error">
             <FieldError code={state.errors.outTime} />

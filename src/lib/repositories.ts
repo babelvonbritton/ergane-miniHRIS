@@ -13,18 +13,29 @@ export type UserRecord = {
   active: boolean;
 };
 
+export type NewUser = {
+  email: string;
+  name: string | null;
+  role: Role;
+  companyId: string;
+};
+
 export interface UserLookup {
   findByEmail(email: string): Promise<UserRecord | null>;
+  create(input: NewUser): Promise<UserRecord>;
 }
 
 export type InvitationRecord = {
   id: string;
   email: string;
+  role: Role;
+  companyId: string;
   expiresAt: Date;
 };
 
 export interface InvitationLookup {
   findValidByEmail(email: string): Promise<InvitationRecord | null>;
+  accept(id: string): Promise<void>;
 }
 
 // Thrown by repository mutations when the record is missing or
@@ -61,8 +72,9 @@ export interface EmployeeStore {
   update(
     id: string,
     companyId: string,
-    input: EmployeeInput,
+    input: Omit<EmployeeInput, "employeeCode">,
   ): Promise<EmployeeRecord>;
+  linkUser(id: string, companyId: string, userId: string): Promise<void>;
   setStatus(
     id: string,
     companyId: string,
@@ -246,6 +258,16 @@ export type OfficeLocation = {
   officeRadiusM: number | null;
 };
 
+export type CompanyRecord = {
+  id: string;
+  name: string;
+  employeeCodePrefix: string;
+  officeLat: number | null;
+  officeLng: number | null;
+  officeRadiusM: number | null;
+};
+
 export interface CompanyStore {
+  findById(companyId: string): Promise<CompanyRecord | null>;
   findOffice(companyId: string): Promise<OfficeLocation | null>;
 }

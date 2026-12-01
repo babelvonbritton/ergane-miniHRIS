@@ -3,16 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { EmploymentStatus } from "@/generated/client";
+import { Prisma } from "@/generated/client";
 import { requireManageEmployees } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
+  PrismaCompanyRepository,
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
 import { RecordNotFoundError } from "@/lib/repositories";
 import {
+  suggestEmployeeCode,
   validateDepartmentForm,
   validateEmployeeForm,
   validatePositionForm,
@@ -31,6 +34,7 @@ function stores() {
     employees: new PrismaEmployeeRepository(client),
     departments: new PrismaDepartmentRepository(client),
     positions: new PrismaPositionRepository(client),
+    companies: new PrismaCompanyRepository(client),
     audit: new PrismaAuditLogRepository(client),
   };
 }
@@ -44,7 +48,6 @@ function readEmployeeValues(formData: FormData): EmployeeFormValues {
   return {
     fullName: text(formData, "fullName"),
     email: text(formData, "email"),
-    employeeCode: text(formData, "employeeCode"),
     departmentId: text(formData, "departmentId"),
     positionId: text(formData, "positionId"),
     joinDate: text(formData, "joinDate"),
@@ -88,7 +91,7 @@ export async function createEmployee(
   const values = readEmployeeValues(formData);
   const errors = validateEmployeeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
-  const { employees, departments, positions, audit } = stores();
+  const { employees, departments, positions, companies, audit } = stores();
   const department = await departments.findById(
     values.departmentId,
     companyId,
@@ -104,13 +107,6 @@ export async function createEmployee(
   if (!position) {
     return { ok: false, errors: { positionId: "notFound" }, values };
   }
-  if (await employees.findByCode(companyId, values.employeeCode.trim())) {
-    return {
-      ok: false,
-      errors: { employeeCode: "duplicateCode" },
-      values,
-    };
-  }
   if (await employees.findByEmail(companyId, values.email.trim())) {
     return {
       ok: false,
@@ -118,14 +114,36 @@ export async function createEmployee(
       values,
     };
   }
-  const created = await employees.create(companyId, {
-    employeeCode: values.employeeCode.trim(),
-    fullName: values.fullName.trim(),
-    email: values.email.trim(),
-    departmentId: values.departmentId,
-    positionId: values.positionId,
-    joinDate: new Date(values.joinDate),
-  });
+  // The code is assigned here, never taken from the form: the prefix
+  // is a company setting, and the number is the next free one. If
+  // two creates race on the same number, the unique constraint
+  // rejects one and we retry with the next number.
+  const company = await companies.findById(companyId);
+  const prefix = company?.employeeCodePrefix ?? "EMP";
+  const codes = await employees.listCodes(companyId);
+  let created: Awaited<ReturnType<typeof employees.create>> | null = null;
+  for (let attempt = 0; attempt < 3 && !created; attempt += 1) {
+    const employeeCode = suggestEmployeeCode(prefix, codes);
+    codes.push(employeeCode);
+    try {
+      created = await employees.create(companyId, {
+        employeeCode,
+        fullName: values.fullName.trim(),
+        email: values.email.trim(),
+        departmentId: values.departmentId,
+        positionId: values.positionId,
+        joinDate: new Date(values.joinDate),
+      });
+    } catch (error) {
+      const duplicate =
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002";
+      if (!duplicate) throw error;
+    }
+  }
+  if (!created) {
+    return { ok: false, errors: { form: "unknown" }, values };
+  }
   await audit.write({
     actorId: userId,
     companyId,
@@ -166,17 +184,6 @@ export async function updateEmployee(
   if (!position) {
     return { ok: false, errors: { positionId: "notFound" }, values };
   }
-  const byCode = await employees.findByCode(
-    companyId,
-    values.employeeCode.trim(),
-  );
-  if (byCode && byCode.id !== id) {
-    return {
-      ok: false,
-      errors: { employeeCode: "duplicateCode" },
-      values,
-    };
-  }
   const byEmail = await employees.findByEmail(companyId, values.email.trim());
   if (byEmail && byEmail.id !== id) {
     return {
@@ -185,8 +192,9 @@ export async function updateEmployee(
       values,
     };
   }
+  // The code never changes here: it is assigned at creation under
+  // the company's prefix, and the prefix itself is a setting.
   const updated = await employees.update(id, companyId, {
-    employeeCode: values.employeeCode.trim(),
     fullName: values.fullName.trim(),
     email: values.email.trim(),
     departmentId: values.departmentId,

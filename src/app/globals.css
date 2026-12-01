@@ -171,3 +171,106 @@ button {
     outline: 1px solid Highlight;
   }
 }
+
+/* Custom selects: appearance: base-select restyles the native
+   control (button, picker, arrow, checkmark) so the dropdown
+   matches the brand, while the browser keeps keyboard navigation,
+   top-layer rendering and form integration. Browsers without
+   base-select fall back to a standard dropdown. */
+.brand-select,
+.brand-select::picker(select) {
+  appearance: base-select;
+}
+
+.brand-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.brand-select::picker-icon {
+  transition: transform 200ms ease;
+}
+
+.brand-select:open::picker-icon {
+  transform: rotate(180deg);
+}
+
+.brand-select::picker(select) {
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 12px 32px rgb(11 34 57 / 0.25);
+  padding: 0.5rem;
+  margin-top: 0.25rem;
+  width: anchor-size(width);
+  opacity: 0;
+  translate: 0 -4px;
+  transition:
+    display,
+    overlay,
+    opacity 150ms ease,
+    translate 150ms ease;
+  transition-behavior: allow-discrete;
+}
+
+.brand-select:open::picker(select) {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@starting-style {
+  .brand-select:open::picker(select) {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+.brand-select option {
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.brand-select option:hover {
+  background: color-mix(in oklab, var(--border) 45%, transparent);
+}
+
+/* The checked option gets a bold label and a tinted background,
+   so the state is never communicated by color alone. */
+.brand-select option:checked {
+  font-weight: 700;
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-select::picker(select),
+  .brand-select::picker-icon {
+    transition: none;
+  }
+}
+
+/* Custom date/time pickers render in a top-layer popover anchored
+   to the trigger; the panel flips above the trigger when there is
+   no room below. */
+.picker-panel {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 12px 32px rgb(11 34 57 / 0.25);
+}
