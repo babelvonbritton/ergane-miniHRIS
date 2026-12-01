@@ -2,16 +2,24 @@ import type {
   EmploymentStatus,
   LeaveStatus,
   PayrollStatus,
+  PostingStatus,
   Prisma,
   PrismaClient,
   Role,
 } from "@/generated/client";
 import type {
   AllowanceInput,
+  ApplicantDetails,
+  ApplicantRecord,
+  ApplicantStore,
+  ApplicationStageRecord,
+  ApplicationStageStore,
   AttendanceInput,
   AttendanceRecord,
   AttendanceStore,
   AuditEntry,
+  AuditHistoryEntry,
+  AuditLogReader,
   AuditLogWriter,
   CompanyRecord,
   CompanyStore,
@@ -23,8 +31,12 @@ import type {
   EmployeeStore,
   InvitationLookup,
   InvitationRecord,
+  JobPostingDetails,
+  JobPostingFilters,
+  JobPostingInput,
   JobPostingRecord,
   JobPostingStore,
+  PublishedPosting,
   LeaveFilters,
   LeaveRequestInput,
   LeaveRequestRecord,
@@ -482,12 +494,286 @@ export class PrismaJobPostingRepository implements JobPostingStore {
       id: posting.id,
       title: posting.title,
       description: posting.description,
+      responsibilities: posting.responsibilities,
+      requirements: posting.requirements,
+      salaryMin: posting.salaryMin,
+      salaryMax: posting.salaryMax,
       companyName: posting.company.name,
     }));
   }
+
+  async findPublishedById(id: string): Promise<PublishedPosting | null> {
+    const posting = await this.client.jobPosting.findFirst({
+      where: { id, status: "PUBLISHED" },
+      include: { company: { select: { name: true } } },
+    });
+    return posting
+      ? {
+          id: posting.id,
+          companyId: posting.companyId,
+          title: posting.title,
+          description: posting.description,
+          responsibilities: posting.responsibilities,
+          requirements: posting.requirements,
+          salaryMin: posting.salaryMin,
+          salaryMax: posting.salaryMax,
+          companyName: posting.company.name,
+        }
+      : null;
+  }
+
+  async listByCompany(
+    companyId: string,
+    filters: JobPostingFilters = {},
+  ): Promise<JobPostingDetails[]> {
+    const postings = await this.client.jobPosting.findMany({
+      where: {
+        companyId,
+        ...(filters.status ? { status: filters.status } : {}),
+      },
+      include: { _count: { select: { applicants: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+    return postings.map((posting) => toJobPostingDetails(posting));
+  }
+
+  async findById(
+    id: string,
+    companyId: string,
+  ): Promise<JobPostingDetails | null> {
+    const posting = await this.client.jobPosting.findFirst({
+      where: { id, companyId },
+      include: { _count: { select: { applicants: true } } },
+    });
+    return posting ? toJobPostingDetails(posting) : null;
+  }
+
+  async create(
+    companyId: string,
+    input: JobPostingInput,
+  ): Promise<JobPostingDetails> {
+    const posting = await this.client.jobPosting.create({
+      data: { companyId, ...input },
+      include: { _count: { select: { applicants: true } } },
+    });
+    return toJobPostingDetails(posting);
+  }
+
+  async update(
+    id: string,
+    companyId: string,
+    input: JobPostingInput,
+  ): Promise<JobPostingDetails> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("JobPosting");
+    const posting = await this.client.jobPosting.update({
+      where: { id },
+      data: { ...input },
+      include: { _count: { select: { applicants: true } } },
+    });
+    return toJobPostingDetails(posting);
+  }
 }
 
-export class PrismaAuditLogRepository implements AuditLogWriter {
+type JobPostingDetailsRow = {
+  id: string;
+  title: string;
+  description: string;
+  responsibilities: string | null;
+  requirements: string | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  status: PostingStatus;
+  isDemo: boolean;
+  createdAt: Date;
+  _count: { applicants: number };
+};
+
+function toJobPostingDetails(row: JobPostingDetailsRow): JobPostingDetails {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    responsibilities: row.responsibilities,
+    requirements: row.requirements,
+    salaryMin: row.salaryMin,
+    salaryMax: row.salaryMax,
+    status: row.status,
+    isDemo: row.isDemo,
+    applicantCount: row._count.applicants,
+    createdAt: row.createdAt,
+  };
+}
+
+const applicantSelect = {
+  id: true,
+  fullName: true,
+  email: true,
+  stageId: true,
+  notes: true,
+  createdAt: true,
+  stage: { select: { name: true } },
+  jobPosting: { select: { id: true, title: true, companyId: true } },
+} as const;
+
+type ApplicantRow = {
+  id: string;
+  fullName: string;
+  email: string;
+  stageId: string;
+  notes: string | null;
+  createdAt: Date;
+  stage: { name: string };
+  jobPosting: { id: string; title: string; companyId: string };
+};
+
+function toApplicantRecord(row: ApplicantRow): ApplicantRecord {
+  return {
+    id: row.id,
+    fullName: row.fullName,
+    email: row.email,
+    stageId: row.stageId,
+    stageName: row.stage.name,
+    notes: row.notes,
+    createdAt: row.createdAt,
+  };
+}
+
+function toApplicantDetails(row: ApplicantRow): ApplicantDetails {
+  return {
+    ...toApplicantRecord(row),
+    jobPostingId: row.jobPosting.id,
+    jobPostingTitle: row.jobPosting.title,
+  };
+}
+
+export class PrismaApplicationStageRepository
+  implements ApplicationStageStore
+{
+  constructor(private readonly client: PrismaClient) {}
+
+  listByCompany(companyId: string): Promise<ApplicationStageRecord[]> {
+    return this.client.applicationStage.findMany({
+      where: { companyId },
+      select: { id: true, name: true, order: true },
+      orderBy: { order: "asc" },
+    });
+  }
+
+  findById(
+    id: string,
+    companyId: string,
+  ): Promise<ApplicationStageRecord | null> {
+    return this.client.applicationStage.findFirst({
+      where: { id, companyId },
+      select: { id: true, name: true, order: true },
+    });
+  }
+
+  findByName(
+    companyId: string,
+    name: string,
+  ): Promise<ApplicationStageRecord | null> {
+    return this.client.applicationStage.findFirst({
+      where: { companyId, name },
+      select: { id: true, name: true, order: true },
+    });
+  }
+
+  async create(
+    companyId: string,
+    input: { name: string; order: number },
+  ): Promise<ApplicationStageRecord> {
+    return this.client.applicationStage.create({
+      data: { companyId, ...input },
+      select: { id: true, name: true, order: true },
+    });
+  }
+}
+
+export class PrismaApplicantRepository implements ApplicantStore {
+  constructor(private readonly client: PrismaClient) {}
+
+  async listByPosting(jobPostingId: string): Promise<ApplicantRecord[]> {
+    const rows = await this.client.applicant.findMany({
+      where: { jobPostingId },
+      select: applicantSelect,
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(toApplicantRecord);
+  }
+
+  async findById(
+    id: string,
+    companyId: string,
+  ): Promise<ApplicantDetails | null> {
+    const row = await this.client.applicant.findFirst({
+      where: { id, jobPosting: { companyId } },
+      select: applicantSelect,
+    });
+    return row ? toApplicantDetails(row) : null;
+  }
+
+  async findByPostingAndEmail(
+    jobPostingId: string,
+    email: string,
+  ): Promise<{ id: string } | null> {
+    return this.client.applicant.findFirst({
+      where: { jobPostingId, email },
+      select: { id: true },
+    });
+  }
+
+  async create(
+    jobPostingId: string,
+    input: {
+      fullName: string;
+      email: string;
+      stageId: string;
+      notes: string | null;
+    },
+  ): Promise<ApplicantRecord> {
+    const row = await this.client.applicant.create({
+      data: { jobPostingId, ...input },
+      select: applicantSelect,
+    });
+    return toApplicantRecord(row);
+  }
+
+  async updateStage(
+    id: string,
+    companyId: string,
+    stageId: string,
+  ): Promise<ApplicantDetails> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("Applicant");
+    const row = await this.client.applicant.update({
+      where: { id },
+      data: { stageId },
+      select: applicantSelect,
+    });
+    return toApplicantDetails(row);
+  }
+
+  async updateNotes(
+    id: string,
+    companyId: string,
+    notes: string | null,
+  ): Promise<ApplicantDetails> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("Applicant");
+    const row = await this.client.applicant.update({
+      where: { id },
+      data: { notes },
+      select: applicantSelect,
+    });
+    return toApplicantDetails(row);
+  }
+}
+
+export class PrismaAuditLogRepository
+  implements AuditLogWriter, AuditLogReader
+{
   constructor(private readonly client: PrismaClient) {}
 
   async write(entry: AuditEntry): Promise<void> {
@@ -502,6 +788,30 @@ export class PrismaAuditLogRepository implements AuditLogWriter {
         after: entry.after ?? undefined,
       },
     });
+  }
+
+  async listByEntity(
+    entity: string,
+    entityId: string,
+  ): Promise<AuditHistoryEntry[]> {
+    const rows = await this.client.auditLog.findMany({
+      where: { entity, entityId },
+      select: {
+        actorId: true,
+        action: true,
+        before: true,
+        after: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map((row) => ({
+      actorId: row.actorId,
+      action: row.action,
+      before: (row.before as AuditHistoryEntry["before"]) ?? null,
+      after: (row.after as AuditHistoryEntry["after"]) ?? null,
+      createdAt: row.createdAt,
+    }));
   }
 }
 

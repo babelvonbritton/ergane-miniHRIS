@@ -219,6 +219,83 @@ user's company, and every mutation writes an `AuditLog` row.
   request is stored on the record itself (approvedById holds the
   decider, approve or reject) with updatedAt as the decision time.
 
+## Recruitment
+
+- Postings (`/app/recruitment`): list with a status filter
+  (DRAFT / PUBLISHED / CLOSED), each with its applicant count.
+  HR, Directors and C-Level create and edit postings: title,
+  description, optional responsibilities and requirements, and
+  an optional salary band in whole rupiah (minimum, maximum, or
+  both; a posting may have no salary at all). The salary fields
+  are validated — whole numbers only, and the maximum must be
+  at least the minimum.
+- Posting detail (`/app/recruitment/[id]`): the full content,
+  and the posting's applicants grouped by pipeline stage, in
+  stage order. Managers move an applicant to another stage from
+  a select on the applicant row; the move is audit-logged.
+- Applicant detail (`/app/recruitment/applicants/[id]`): name,
+  email, the posting they applied to, current stage, editable
+  notes, and a stage history read from the audit log (moves,
+  hires and note edits, with who did them and when). Notes edits
+  are audit-logged.
+- Pipeline stages are company data: the seed provides Applied,
+  Screening and Interview. There is no stage management UI yet;
+  stages are created in the seed or on demand (see Hire below).
+- Hire (`/app/recruitment/applicants/[id]/hire`): the end of
+  the pipeline. The hire form collects what employee creation
+  needs and does not have yet — department, position, join date
+  and role (default Employee) — while the applicant's name and
+  email carry over. Hiring creates the Employee record through
+  the same server-side creation as the employee form
+  (`src/lib/employee-creation.ts`): the code is assigned under
+  the company prefix, and the role is granted with its
+  invitation exactly as a manually created employee gets it, so
+  the two paths cannot drift. The applicant is then moved to
+  the Hired stage; a company with no Hired stage gets one
+  created at the end of its pipeline on the first hire. An
+  applicant already in the Hired stage cannot be hired again.
+  Hiring is audit-logged twice: `employee.create` for the new
+  employee and `applicant.hire` for the move.
+- Access: HR, Directors and C-Level manage recruitment;
+  Managers read it; the Employee role has no recruitment access
+  and is redirected to `/app`. Every write is audit-logged and
+  company-scoped.
+- Careers (public, `/careers` and `ergane-careers.bvbritton.bond`):
+  the list shows published postings, each opening a public
+  detail page with the description, responsibilities,
+  requirements and salary (only what exists, formatted as IDR),
+  under the prominent demo disclaimer banner. The detail page
+  carries an apply form (name, email, optional message) that
+  creates an Applicant in the first pipeline stage (Applied)
+  for that posting, with the message stored as the applicant's
+  notes. The applicant then appears in the app-side pipeline
+  like any other applicant. The demo banner now says
+  applications only appear in the demo hiring pipeline, because
+  they genuinely do reach the pipeline — the old "go nowhere"
+  wording stopped being true once applying was possible.
+- Anti-spam posture for the public apply form: no CAPTCHA is
+  wired in (the app has none). What stands instead is strict
+  server-side validation (required name/email, length caps,
+  email format), one application per email per posting, only
+  published postings accept applications, and an IP rate limit
+  of 5 applications per 10 minutes through the same Upstash
+  Redis bucket family as login rate limiting (fails open when
+  Redis is down or unconfigured, like login). Public
+  applications are audit-logged as `applicant.apply` with the
+  applicant as the actor — there is no signed-in user on a
+  public application, and the audit row is the trail that it
+  arrived from the outside.
+- Migration 0008 adds two indexes: JobPosting
+  (companyId, status) for the filtered list, and AuditLog
+  (entity, entityId) for the applicant stage history. Migration
+  0009 adds the posting content fields: optional
+  responsibilities and requirements text, and optional integer
+  salaryMin and salaryMax in rupiah. No applicant creation
+  exists in the app yet and there is no public apply form
+  outside the careers detail page — applicants arrive through
+  the careers form or the seed. Run `npx prisma migrate deploy`
+  on pull (migrations 0008–0009 join the 0002–0007 instruction).
+
 ## Payroll
 
 - Money is integer rupiah (IDR has no cents). Every payroll

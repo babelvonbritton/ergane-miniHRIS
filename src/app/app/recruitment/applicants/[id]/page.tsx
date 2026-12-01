@@ -1,0 +1,176 @@
+import { getLocale, getTranslations } from "next-intl/server";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { canManageRecruitment, canViewRecruitment } from "@/lib/access";
+import { requireCompany } from "@/lib/auth-helpers";
+import { createPrismaClient } from "@/lib/prisma";
+import {
+  PrismaApplicantRepository,
+  PrismaAuditLogRepository,
+  PrismaUserRepository,
+} from "@/lib/prisma-repositories";
+import { HIRED_STAGE_NAME } from "@/lib/recruitment";
+import ApplicantNotesForm from "../../ApplicantNotesForm";
+
+type HistoryDetail = {
+  labelKey: string;
+  detail?: string;
+  employeeCode?: string;
+  note?: string;
+};
+
+function historyDetail(
+  action: string,
+  before: Record<string, unknown> | null,
+  after: Record<string, unknown> | null,
+): HistoryDetail {
+  if (action === "applicant.moveStage") {
+    return {
+      labelKey: "historyMoveStage",
+      detail: `${String(before?.stage ?? "")} → ${String(after?.stage ?? "")}`,
+    };
+  }
+  if (action === "applicant.hire") {
+    return {
+      labelKey: "historyHire",
+      detail: String(after?.stage ?? ""),
+      employeeCode: String(after?.employeeCode ?? ""),
+    };
+  }
+  return {
+    labelKey: "historyNotes",
+    note:
+      typeof after?.notes === "string" && after.notes ? after.notes : undefined,
+  };
+}
+
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const { role, companyId } = await requireCompany();
+  if (!canViewRecruitment(role)) redirect("/app");
+  const t = await getTranslations("recruitment");
+  const locale = await getLocale();
+  const client = createPrismaClient();
+  const applicants = new PrismaApplicantRepository(client);
+  const audit = new PrismaAuditLogRepository(client);
+  const users = new PrismaUserRepository(client);
+  const applicant = await applicants.findById(id, companyId);
+  if (!applicant) notFound();
+  const canManage = canManageRecruitment(role);
+  const isHired = applicant.stageName === HIRED_STAGE_NAME;
+  const history = await audit.listByEntity("Applicant", applicant.id);
+  const dateFormat = new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  });
+  const actorNames = new Map<string, string>();
+  for (const entry of history) {
+    if (!actorNames.has(entry.actorId)) {
+      const user = await users.findById(entry.actorId);
+      actorNames.set(
+        entry.actorId,
+        user?.name ?? user?.email ?? entry.actorId,
+      );
+    }
+  }
+  return (
+    <div>
+      <Link
+        href={`/app/recruitment/${applicant.jobPostingId}`}
+        className="text-sm text-muted hover:text-foreground motion-safe:transition-colors"
+      >
+        ← {applicant.jobPostingTitle}
+      </Link>
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{applicant.fullName}</h1>
+          <p className="mt-1 text-muted">{applicant.email}</p>
+          <p className="mt-2 text-sm">
+            {t("stage")}:{" "}
+            <span className="font-medium">{applicant.stageName}</span>
+          </p>
+        </div>
+        {canManage && !isHired && (
+          <Link
+            href={`/app/recruitment/applicants/${applicant.id}/hire`}
+            className="rounded-full bg-button-primary px-5 py-2.5 text-sm font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
+          >
+            {t("hire")}
+          </Link>
+        )}
+        {isHired && (
+          <span className="rounded-full border border-border px-4 py-2 text-sm font-medium">
+            {t("hired")}
+          </span>
+        )}
+      </div>
+
+      {canManage && (
+        <div className="mt-8">
+          <ApplicantNotesForm
+            applicantId={applicant.id}
+            initialNotes={applicant.notes ?? ""}
+          />
+        </div>
+      )}
+      {!canManage && applicant.notes && (
+        <div className="mt-8 max-w-xl">
+          <h2 className="text-sm font-medium">{t("notes")}</h2>
+          <p className="mt-2 whitespace-pre-line">{applicant.notes}</p>
+        </div>
+      )}
+
+      <h2 className="mt-8 text-lg font-semibold">{t("history")}</h2>
+      {history.length === 0 ? (
+        <p className="mt-4 text-muted">{t("noHistory")}</p>
+      ) : (
+        <ul className="mt-4 flex max-w-xl flex-col gap-3">
+          {history.map((entry, index) => {
+            const before =
+              entry.before && typeof entry.before === "object"
+                ? (entry.before as Record<string, unknown>)
+                : null;
+            const after =
+              entry.after && typeof entry.after === "object"
+                ? (entry.after as Record<string, unknown>)
+                : null;
+            const detail = historyDetail(entry.action, before, after);
+            return (
+              <li
+                key={`${entry.createdAt.toISOString()}-${index}`}
+                className="rounded-xl border border-border bg-surface p-4"
+              >
+                <p className="text-sm font-medium">
+                  {t(detail.labelKey)}
+                </p>
+                {detail.detail && (
+                  <p className="mt-1 text-sm text-muted">{detail.detail}</p>
+                )}
+                {detail.note && (
+                  <p className="mt-1 whitespace-pre-line text-sm text-muted">
+                    {detail.note}
+                  </p>
+                )}
+                {detail.employeeCode && (
+                  <p className="mt-1 text-sm text-muted">
+                    {t("hiredAs", { code: detail.employeeCode })}
+                  </p>
+                )}
+                <p className="mt-2 text-xs text-muted">
+                  {actorNames.get(entry.actorId)} ·{" "}
+                  {dateFormat.format(entry.createdAt)}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="mt-4 text-sm text-muted">{t("datesUtc")}</p>
+    </div>
+  );
+}

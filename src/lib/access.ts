@@ -58,6 +58,17 @@ export function canManagePayroll(role: Role): boolean {
   return MANAGER_ROLES.includes(role);
 }
 
+// The same three roles manage recruitment: HR runs it, Directors
+// and C-Level oversee it. Managers read the pipeline; employees
+// have no recruitment access at all.
+export function canManageRecruitment(role: Role): boolean {
+  return MANAGER_ROLES.includes(role);
+}
+
+export function canViewRecruitment(role: Role): boolean {
+  return role === "MANAGER" || MANAGER_ROLES.includes(role);
+}
+
 // Leave decisions add the requester's manager: a manager approves
 // or rejects their own team's requests, alongside the three roles
 // that manage employees.

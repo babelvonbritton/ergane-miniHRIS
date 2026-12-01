@@ -312,18 +312,23 @@ model Payslip {
 }
 
 model JobPosting {
-  id          String        @id @default(cuid())
-  companyId   String
-  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  title       String
-  description String
-  status      PostingStatus @default(DRAFT)
-  isDemo      Boolean       @default(false)
-  applicants  Applicant[]
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  id             String        @id @default(cuid())
+  companyId      String
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title          String
+  description    String
+  responsibilities String?
+  requirements   String?
+  salaryMin      Int?
+  salaryMax      Int?
+  status         PostingStatus @default(DRAFT)
+  isDemo         Boolean       @default(false)
+  applicants     Applicant[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   @@index([companyId])
+  @@index([companyId, status])
 }
 
 model ApplicationStage {
@@ -371,4 +376,5 @@ model AuditLog {
   @@index([companyId])
   @@index([companyId, createdAt])
   @@index([actorId])
+  @@index([entity, entityId])
 }

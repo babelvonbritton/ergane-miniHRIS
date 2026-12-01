@@ -7,6 +7,8 @@ import {
   canManageAttendance,
   canManageEmployees,
   canManagePayroll,
+  canManageRecruitment,
+  canViewRecruitment,
   isCLevel,
 } from "../src/lib/access";
 
@@ -87,4 +89,14 @@ test("changing a user's role touches both ends of the hierarchy", () => {
   expect(canChangeUserRole("HR", "MANAGER", "EMPLOYEE")).toBe(true);
   expect(canChangeUserRole("HR", "MANAGER", "HR")).toBe(false);
   expect(canChangeUserRole("HR", "HR", "EMPLOYEE")).toBe(false);
+});
+
+test("HR, Director and C-Level manage recruitment; managers read it", () => {
+  expect(canManageRecruitment("C_LEVEL")).toBe(true);
+  expect(canManageRecruitment("DIRECTOR")).toBe(true);
+  expect(canManageRecruitment("HR")).toBe(true);
+  expect(canManageRecruitment("MANAGER")).toBe(false);
+  expect(canManageRecruitment("EMPLOYEE")).toBe(false);
+  expect(canViewRecruitment("MANAGER")).toBe(true);
+  expect(canViewRecruitment("EMPLOYEE")).toBe(false);
 });

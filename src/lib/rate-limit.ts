@@ -15,11 +15,11 @@ export interface RateLimiter {
 export class UpstashRateLimiter implements RateLimiter {
   private readonly limiter: Ratelimit;
 
-  constructor(redis: Redis) {
+  constructor(redis: Redis, prefix: string, limit: number) {
     this.limiter = new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(10, "10 m"),
-      prefix: "ergane:auth",
+      limiter: Ratelimit.slidingWindow(limit, "10 m"),
+      prefix,
     });
   }
 
@@ -44,7 +44,32 @@ export function createAuthRateLimiter(): RateLimiter {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) return new AllowAllRateLimiter();
-  return new UpstashRateLimiter(new Redis({ url, token }));
+  return new UpstashRateLimiter(new Redis({ url, token }), "ergane:auth", 10);
+}
+
+// The public apply form is the only unauthenticated write in the
+// app, so it gets its own, tighter bucket: 5 applications per
+// 10 minutes per IP. Like login, it fails open when Redis is
+// down or unconfigured — the validation and duplicate checks
+// still stand.
+export function createApplyRateLimiter(): RateLimiter {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return new AllowAllRateLimiter();
+  return new UpstashRateLimiter(
+    new Redis({ url, token }),
+    "ergane:apply",
+    5,
+  );
+}
+
+export async function isApplyAllowed(ip: string): Promise<boolean> {
+  try {
+    const decision = await createApplyRateLimiter().check(`apply:${ip}`);
+    return decision.allowed;
+  } catch {
+    return true;
+  }
 }
 
 export async function authRateLimitResponse(

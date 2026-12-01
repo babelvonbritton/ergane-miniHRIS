@@ -10,6 +10,15 @@ test("dashboard counts aggregate the four stores", async () => {
       postings: {
         countPublishedByCompany: async () => 2,
         listPublished: async () => [],
+        findPublishedById: async () => null,
+        listByCompany: async () => [],
+        findById: async () => null,
+        create: async () => {
+          throw new Error("fake postings cannot create");
+        },
+        update: async () => {
+          throw new Error("fake postings cannot update");
+        },
       },
     },
     "c1",

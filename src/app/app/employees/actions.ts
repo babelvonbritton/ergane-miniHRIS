@@ -3,10 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { EmploymentStatus, Role } from "@/generated/client";
-import { Prisma } from "@/generated/client";
 import { requireManageEmployees } from "@/lib/auth-helpers";
-import { canAssignRole, canChangeUserRole } from "@/lib/access";
-import { grantInvitation } from "@/lib/invitations";
+import { createEmployeeRecord } from "@/lib/employee-creation";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
@@ -19,7 +17,6 @@ import {
 } from "@/lib/prisma-repositories";
 import { RecordNotFoundError } from "@/lib/repositories";
 import {
-  suggestEmployeeCode,
   validateDepartmentForm,
   validateEmployeeForm,
   validatePositionForm,
@@ -98,100 +95,32 @@ export async function createEmployee(
   const values = readEmployeeValues(formData);
   const errors = validateEmployeeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
-  const { employees, departments, positions, companies, users, invitations, audit } =
-    stores();
-  const department = await departments.findById(
-    values.departmentId,
-    companyId,
+  const result = await createEmployeeRecord(
+    stores(),
+    { companyId, actorId: userId, assignerRole: role },
+    {
+      fullName: values.fullName,
+      email: values.email,
+      departmentId: values.departmentId,
+      positionId: values.positionId,
+      joinDate: new Date(values.joinDate),
+      role: values.role ? (values.role as Role) : null,
+    },
   );
-  if (!department) {
-    return {
-      ok: false,
-      errors: { departmentId: "notFound" },
-      values,
-    };
+  if (!result.ok) {
+    const field =
+      result.error === "departmentNotFound"
+        ? { departmentId: "notFound" }
+        : result.error === "positionNotFound"
+          ? { positionId: "notFound" }
+          : result.error === "duplicateEmail"
+            ? { email: "duplicateEmail" }
+            : result.error === "roleNotAllowed"
+              ? { role: "notAllowed" }
+              : { form: "unknown" };
+    return { ok: false, errors: field, values };
   }
-  const position = await positions.findById(values.positionId, companyId);
-  if (!position) {
-    return { ok: false, errors: { positionId: "notFound" }, values };
-  }
-  if (await employees.findByEmail(companyId, values.email.trim())) {
-    return {
-      ok: false,
-      errors: { email: "duplicateEmail" },
-      values,
-    };
-  }
-  // The role is granted with the employee record, so a new employee
-  // can sign in with it right away. The hierarchy cannot be
-  // reversed: the creator may only assign roles below their own.
-  // If the person already has an account in this company, the role
-  // changes that account instead; an account in another company is
-  // left alone (the invitation could never move them).
-  const targetRole: Role | null = values.role ? (values.role as Role) : null;
-  if (targetRole && !canAssignRole(role, targetRole)) {
-    return { ok: false, errors: { role: "notAllowed" }, values };
-  }
-  const existingUser = targetRole
-    ? await users.findByEmail(values.email.trim())
-    : null;
-  if (
-    existingUser &&
-    existingUser.companyId === companyId &&
-    targetRole &&
-    !canChangeUserRole(role, existingUser.role, targetRole)
-  ) {
-    return { ok: false, errors: { role: "notAllowed" }, values };
-  }
-  // The code is assigned here, never taken from the form: the prefix
-  // is a company setting, and the number is the next free one. If
-  // two creates race on the same number, the unique constraint
-  // rejects one and we retry with the next number.
-  const company = await companies.findById(companyId);
-  const prefix = company?.employeeCodePrefix ?? "EMP";
-  const codes = await employees.listCodes(companyId);
-  let created: Awaited<ReturnType<typeof employees.create>> | null = null;
-  for (let attempt = 0; attempt < 3 && !created; attempt += 1) {
-    const employeeCode = suggestEmployeeCode(prefix, codes);
-    codes.push(employeeCode);
-    try {
-      created = await employees.create(companyId, {
-        employeeCode,
-        fullName: values.fullName.trim(),
-        email: values.email.trim(),
-        departmentId: values.departmentId,
-        positionId: values.positionId,
-        joinDate: new Date(values.joinDate),
-      });
-    } catch (error) {
-      const duplicate =
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2002";
-      if (!duplicate) throw error;
-    }
-  }
-  if (!created) {
-    return { ok: false, errors: { form: "unknown" }, values };
-  }
-  if (targetRole) {
-    if (existingUser && existingUser.companyId === companyId) {
-      await users.setRole(existingUser.id, targetRole);
-    } else if (!existingUser) {
-      await grantInvitation(
-        { invitations },
-        { email: values.email.trim(), companyId, role: targetRole },
-      );
-    }
-  }
-  await audit.write({
-    actorId: userId,
-    companyId,
-    action: "employee.create",
-    entity: "Employee",
-    entityId: created.id,
-    after: { ...auditEmployee(created), role: targetRole },
-  });
-  redirect(`/app/employees/${created.id}`);
+  redirect(`/app/employees/${result.employee.id}`);
 }
 
 export async function updateEmployee(
