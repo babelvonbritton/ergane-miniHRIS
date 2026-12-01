@@ -1,0 +1,341 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  PLATFORM_ADMIN
+  COMPANY_ADMIN
+  HR
+  MANAGER
+  EMPLOYEE
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  RESIGNED
+}
+
+enum CheckInMethod {
+  WEB
+  GPS
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ComponentType {
+  EARNING
+  DEDUCTION
+}
+
+enum PayrollStatus {
+  DRAFT
+  PAID
+}
+
+enum PostingStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+model Company {
+  id             String           @id @default(cuid())
+  name           String
+  subdomain      String?          @unique
+  officeLat      Float?
+  officeLng      Float?
+  officeRadiusM  Int?             @default(100)
+  settings       Json?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  users          User[]
+  customRoles    CustomRole[]
+  invitations    Invitation[]
+  employees      Employee[]
+  departments    Department[]
+  positions      Position[]
+  attendance     AttendanceRecord[]
+  leaveTypes     LeaveType[]
+  leaveRequests  LeaveRequest[]
+  salaryComponents SalaryComponent[]
+  payrollRuns    PayrollRun[]
+  jobPostings    JobPosting[]
+  stages         ApplicationStage[]
+  auditLogs      AuditLog[]
+}
+
+model User {
+  id        String    @id @default(cuid())
+  googleId  String?   @unique
+  email     String    @unique
+  name      String?
+  role      Role      @default(EMPLOYEE)
+  companyId String?
+  company   Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  active    Boolean   @default(true)
+  employee  Employee?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([companyId])
+}
+
+model CustomRole {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  permissions Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model Invitation {
+  id         String    @id @default(cuid())
+  email      String
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role       Role
+  token      String    @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([companyId])
+}
+
+model Employee {
+  id           String             @id @default(cuid())
+  companyId    String
+  company      Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId       String?            @unique
+  user         User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  employeeCode String
+  fullName     String
+  email        String
+  departmentId String
+  department   Department         @relation(fields: [departmentId], references: [id])
+  positionId   String
+  position     Position           @relation(fields: [positionId], references: [id])
+  status       EmploymentStatus   @default(ACTIVE)
+  joinDate     DateTime
+  attendance   AttendanceRecord[]
+  leaveRequests LeaveRequest[]
+  payslips     Payslip[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@unique([companyId, employeeCode])
+  @@index([companyId])
+  @@index([departmentId])
+  @@index([positionId])
+}
+
+model Department {
+  id        String     @id @default(cuid())
+  companyId String
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  employees Employee[]
+  positions Position[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model Position {
+  id           String      @id @default(cuid())
+  companyId    String
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  name         String
+  employees    Employee[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model AttendanceRecord {
+  id           String      @id @default(cuid())
+  companyId    String
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId   String
+  employee     Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  checkedInAt  DateTime
+  checkedOutAt DateTime?
+  method       CheckInMethod
+  lat          Float?
+  lng          Float?
+  accuracy     Float?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([companyId])
+  @@index([employeeId])
+}
+
+model LeaveType {
+  id          String         @id @default(cuid())
+  companyId   String
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  defaultDays Int
+  requests    LeaveRequest[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model LeaveRequest {
+  id           String       @id @default(cuid())
+  companyId    String
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId   String
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveTypeId  String
+  leaveType    LeaveType    @relation(fields: [leaveTypeId], references: [id])
+  startDate    DateTime
+  endDate      DateTime
+  reason       String?
+  status       LeaveStatus  @default(PENDING)
+  approvedById String?
+  recordedById String?
+  recordedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([companyId])
+  @@index([employeeId])
+}
+
+model SalaryComponent {
+  id        String        @id @default(cuid())
+  companyId String
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  type      ComponentType
+  formula   String?
+  isDefault Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model PayrollRun {
+  id          String        @id @default(cuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  period      String
+  status      PayrollStatus @default(DRAFT)
+  createdById String?
+  payslips    Payslip[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([companyId, period])
+  @@index([companyId])
+}
+
+model Payslip {
+  id                     String     @id @default(cuid())
+  payrollRunId           String
+  payrollRun             PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employeeId             String
+  employee               Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  gross                  Decimal    @db.Decimal(19, 2)
+  pph21                  Decimal    @db.Decimal(19, 2)
+  bpjsKesehatan          Decimal    @db.Decimal(19, 2)
+  bpjsKetenagakerjaan    Decimal    @db.Decimal(19, 2)
+  net                    Decimal    @db.Decimal(19, 2)
+  breakdown              Json
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
+
+  @@unique([payrollRunId, employeeId])
+  @@index([payrollRunId])
+  @@index([employeeId])
+}
+
+model JobPosting {
+  id          String        @id @default(cuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  status      PostingStatus @default(DRAFT)
+  isDemo      Boolean       @default(false)
+  applicants  Applicant[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([companyId])
+}
+
+model ApplicationStage {
+  id         String      @id @default(cuid())
+  companyId  String
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name       String
+  order      Int
+  applicants Applicant[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@unique([companyId, order])
+  @@index([companyId])
+}
+
+model Applicant {
+  id           String           @id @default(cuid())
+  jobPostingId String
+  jobPosting   JobPosting       @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+  fullName     String
+  email        String
+  stageId      String
+  stage        ApplicationStage @relation(fields: [stageId], references: [id])
+  notes        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([jobPostingId])
+  @@index([stageId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  actorId   String
+  action    String
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now())
+
+  @@index([companyId])
+  @@index([actorId])
+}

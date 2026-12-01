@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          DATABASE_URL: postgresql://user:password@localhost:5432/ergane
+          AUTH_SECRET: ci-placeholder-secret
+          GOOGLE_CLIENT_ID: ci-placeholder-id
+          GOOGLE_CLIENT_SECRET: ci-placeholder-secret

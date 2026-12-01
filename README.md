@@ -1,0 +1,101 @@
+# Ergane
+
+HRIS template: employees, org, attendance, leave, payroll, and recruitment
+for one company at a time, multi-tenant from day one. Bilingual EN/ID.
+
+Copyright (c) 2026 Alzam A. MIT License, see `LICENSE`.
+
+## Run
+
+```sh
+cp .env.example .env.local   # fill in the values below
+npm install
+npx prisma migrate deploy    # applies prisma/migrations/0001_init
+npm run db:seed              # demo company "PT Contoh Sejahtera"
+npm run dev
+```
+
+- App: http://localhost:3000 (sign in with Google, `/login`)
+- Careers: http://localhost:3000/careers (public demo job list)
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Unit tests (vitest) |
+| `npm run lint` | ESLint |
+| `npm run db:seed` | Seed the demo company (`prisma/seed.ts`) |
+| `npm run db:reset-demo` | Delete the demo company (requires `ERGANE_RESET_DEMO=1`) |
+
+## Environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Neon Postgres connection string |
+| `AUTH_SECRET` | Auth.js secret (`openssl rand -base64 32`) |
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
+| `NEXT_PUBLIC_APP_URL` | Public app URL, e.g. `https://ergane.bvbritton.bond` |
+| `NEXT_PUBLIC_CAREERS_URL` | Public careers URL, e.g. `https://ergane-careers.bvbritton.bond` |
+
+Never commit `.env.local`. Production values live in Vercel env vars.
+
+## Architecture (SOLID)
+
+- Pure logic lives in small functions apart from DB writes and UI:
+  `src/lib/geo.ts` (GPS radius check), `src/lib/registration.ts`
+  (sign-in crosscheck), `src/lib/dashboard.ts` (counts aggregation).
+  Payroll math and leave-balance calc will land as pure functions in
+  `src/lib/` when those engines are built, following the same pattern.
+- Data access goes through the small focused interfaces in
+  `src/lib/repositories.ts` (`UserLookup`, `InvitationLookup`,
+  `EmployeeStore`, `JobPostingStore`, ...). Services depend only on the
+  methods they use.
+- `src/lib/prisma-repositories.ts` holds the Prisma implementations;
+  each receives the client by constructor injection. Any repository
+  honoring an interface works the same way; the vitest fakes in
+  `tests/registration.test.ts` and `tests/dashboard.test.ts` are the
+  proof, and they run without a database.
+- `src/lib/prisma.ts` exports only a `createPrismaClient()` factory.
+  No module imports a global client singleton. Composition roots
+  (`src/auth.ts`, pages, scripts) create the client and pass it down.
+  Scripts (`prisma/seed.ts`, `scripts/reset-demo.ts`) are composition
+  roots and may use the injected client directly.
+- Extend by adding data, not by editing core flows: leave types,
+  salary components, and pipeline stages are rows in `LeaveType`,
+  `SalaryComponent`, and `ApplicationStage`, not code branches.
+
+## Rendering notes
+
+- Every route reads the locale cookie or the session, so the app
+  renders on demand. The root layout sets `export const instant =
+  false` to opt out of instant-navigation validation; streaming the
+  static shell with `<Suspense>` is a later optimization.
+- `src/proxy.ts` (Next.js 16 Proxy, not Middleware) rewrites the
+  `ergane-careers.*` hostname to `/careers/*` and redirects
+  unauthenticated `/app/*` requests to `/login`. The app layout also
+  enforces the session with `requireSession()`; Proxy is an
+  optimistic check only.
+- The theme toggle follows the system preference by default and pins
+  an explicit scheme in `localStorage` (`ergane-color-scheme`).
+
+## Deploy checklist (owner steps, in order)
+
+1. Create the GitHub repo (done: `ergane-miniHRIS`) and push `main`.
+2. Create a Neon Postgres database and set `DATABASE_URL`.
+3. Create a Google OAuth client (Google Cloud Console > APIs &
+   Services > Credentials) and set `GOOGLE_CLIENT_ID` /
+   `GOOGLE_CLIENT_SECRET`. Add the app origin as an authorized
+   JavaScript origin and the callback URL
+   `https://ergane.bvbritton.bond/api/auth/callback/google` as an
+   authorized redirect URI.
+4. Create a Vercel project from the repo and set all env vars above.
+5. Add both custom domains with CNAMEs to `cname.vercel-dns.com`:
+   `ergane.bvbritton.bond` (app) and `ergane-careers.bvbritton.bond`
+   (careers).
+6. Run migrations: `npx prisma migrate deploy`.
+7. Run the seed: `npm run db:seed`.
