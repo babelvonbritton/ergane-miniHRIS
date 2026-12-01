@@ -130,12 +130,21 @@ button {
 }
 
 .app-nav-list a {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
   padding: 0.625rem 0.875rem;
   border-radius: 0.5rem;
   border-inline-start: 3px solid transparent;
   color: var(--foreground);
   text-decoration: none;
+}
+
+/* Collapsed sidebar: the link is just its icon, centred. The
+   label stays in the accessibility tree and as a tooltip. */
+.app-nav-list--collapsed a {
+  justify-content: center;
+  padding-inline: 0.5rem;
 }
 
 .app-nav-list a:hover {

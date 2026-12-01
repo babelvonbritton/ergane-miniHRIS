@@ -433,6 +433,15 @@ user's company, and every mutation writes an `AuditLog` row.
 - The company timezone setting (a hand-picked IANA zone, defaulting
   to the device zone, like Olaseena) comes with the Settings module;
   until then, attendance times stay UTC wall times.
+- The app shell (`src/components/AppShell.tsx`) keeps the sidebar
+  pinned while the content scrolls (sticky, full height, its own
+  scroll when the nav is long) and lets the user collapse it to
+  icons only for more room; the choice is kept in an
+  `ergane-sidebar` cookie so the server renders the same state on
+  the next visit. The content grid track is `minmax(0,1fr)` with
+  `min-w-0` on the content column, so a wide table (e.g. the
+  payroll run detail) scrolls inside its own card instead of
+  pushing the page — and the sidebar — sideways on a tablet.
 
 ## Rendering notes
 

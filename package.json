@@ -1,6 +1,6 @@
 {
   "name": "ergane",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "private": true,
   "prisma": {
     "seed": "tsx prisma/seed.ts"
