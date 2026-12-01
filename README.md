@@ -102,8 +102,14 @@ Never commit `.env.local`. Production values live in Vercel env vars.
   optimistic check only.
 - Sessions are JWTs lasting 7 days of inactivity, refreshed when
   used after 24h; an expired session redirects to `/login`.
-- The theme toggle follows the system preference by default and pins
-  an explicit scheme in `localStorage` (`ergane-color-scheme`).
+- The theme is light by default (the system preference is never
+  followed); the toggle pins an explicit scheme in `localStorage`
+  (`ergane-color-scheme`). The theme is driven by a `data-theme`
+  attribute on `<html>` set by a blocking inline script, so it
+  applies before first paint on every browser. Brand images are
+  flat (no transparency): the lockups are baked onto their page
+  background, and the app icon is a solid navy tile with a white
+  `e`.
 
 ## Deploy checklist (owner steps, in order)
 

@@ -5,21 +5,25 @@ import { useTranslations } from "next-intl";
 
 const STORAGE_KEY = "ergane-color-scheme";
 
-function systemScheme(): "light" | "dark" {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
-
+// The default theme is light. The system preference is never followed:
+// dark is an explicit opt-in through this toggle only.
 function renderedScheme(): "light" | "dark" {
   const stored = localStorage.getItem(STORAGE_KEY);
   if (stored === "light" || stored === "dark") return stored;
-  return systemScheme();
+  return "light";
 }
 
-function applyScheme(scheme: "light" | "dark" | "light dark") {
+function applyScheme(scheme: "light" | "dark") {
+  document.documentElement.dataset.theme = scheme;
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) meta.setAttribute("content", scheme);
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      scheme === "dark" ? "#172C4B" : "#FAF6F2",
+    );
+  }
 }
 
 export default function ThemeToggle() {
@@ -28,11 +32,7 @@ export default function ThemeToggle() {
   useEffect(() => {
     function onStorage(event: StorageEvent) {
       if (event.key === STORAGE_KEY) {
-        applyScheme(
-          event.newValue === "light" || event.newValue === "dark"
-            ? event.newValue
-            : "light dark",
-        );
+        applyScheme(event.newValue === "dark" ? "dark" : "light");
       }
     }
     window.addEventListener("storage", onStorage);
@@ -42,13 +42,8 @@ export default function ThemeToggle() {
   function toggle() {
     const target: "light" | "dark" =
       renderedScheme() === "dark" ? "light" : "dark";
-    if (target === systemScheme()) {
-      localStorage.removeItem(STORAGE_KEY);
-      applyScheme("light dark");
-    } else {
-      localStorage.setItem(STORAGE_KEY, target);
-      applyScheme(target);
-    }
+    localStorage.setItem(STORAGE_KEY, target);
+    applyScheme(target);
   }
 
   return (

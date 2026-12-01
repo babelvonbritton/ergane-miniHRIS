@@ -1,61 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   --ergane-ivory: #faf6f2;
   --ergane-navy: #0b2239;
   --ergane-panel: #172c4b;
   --ergane-gold: #c0a062;
 
-  --background: light-dark(var(--ergane-ivory), var(--ergane-panel));
-  --foreground: light-dark(var(--ergane-navy), #f5f1ea);
-  --surface: light-dark(#ffffff, var(--ergane-navy));
-  --muted: light-dark(#5b6b7d, #aab8c8);
-  --border: light-dark(#e3ddd4, #2c4258);
+  --background: var(--ergane-ivory);
+  --foreground: var(--ergane-navy);
+  --surface: #ffffff;
+  --muted: #5b6b7d;
+  --border: #e3ddd4;
   --accent: var(--ergane-gold);
-  --tagline: light-dark(var(--ergane-navy), var(--ergane-gold));
-  --button-primary: light-dark(var(--ergane-navy), #ffffff);
-  --button-primary-text: light-dark(#ffffff, var(--ergane-navy));
-  --button-primary-hover: light-dark(var(--ergane-panel), var(--ergane-ivory));
-  --wordmark: light-dark(var(--ergane-navy), #ffffff);
-
-  &:has(> head > meta[name="color-scheme"][content="dark"]) {
-    color-scheme: dark;
-  }
-  &:has(> head > meta[name="color-scheme"][content="light"]) {
-    color-scheme: light;
-  }
+  --tagline: var(--ergane-navy);
+  --button-primary: var(--ergane-navy);
+  --button-primary-text: #ffffff;
+  --button-primary-hover: var(--ergane-panel);
+  --wordmark: var(--ergane-navy);
 }
 
-@supports not (color: light-dark(#fff, #000)) {
-  :root {
-    --background: var(--ergane-ivory);
-    --foreground: var(--ergane-navy);
-    --surface: #ffffff;
-    --muted: #5b6b7d;
-    --border: #e3ddd4;
-    --button-primary: var(--ergane-navy);
-    --button-primary-text: #ffffff;
-    --button-primary-hover: var(--ergane-panel);
-    --wordmark: var(--ergane-navy);
-    --tagline: var(--ergane-navy);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --background: var(--ergane-panel);
-      --foreground: #f5f1ea;
-      --surface: var(--ergane-navy);
-      --muted: #aab8c8;
-      --border: #2c4258;
-      --button-primary: #ffffff;
-      --button-primary-text: var(--ergane-navy);
-      --button-primary-hover: var(--ergane-ivory);
-      --wordmark: #ffffff;
-      --tagline: var(--ergane-gold);
-    }
-  }
+  --background: var(--ergane-panel);
+  --foreground: #f5f1ea;
+  --surface: var(--ergane-navy);
+  --muted: #aab8c8;
+  --border: #2c4258;
+  --tagline: var(--ergane-gold);
+  --button-primary: #ffffff;
+  --button-primary-text: var(--ergane-navy);
+  --button-primary-hover: var(--ergane-ivory);
+  --wordmark: #ffffff;
 }
 
 @theme inline {
@@ -96,54 +74,20 @@ body {
   display: none;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="dark"])
-  .ergane-lockup-light {
+:root[data-theme="dark"] .ergane-lockup-light {
   display: none;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="dark"])
-  .ergane-lockup-dark {
+:root[data-theme="dark"] .ergane-lockup-dark {
   display: unset;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:has(> head > meta[name="color-scheme"][content="light dark"])
-    .ergane-lockup-light {
-    display: none;
-  }
-
-  :root:has(> head > meta[name="color-scheme"][content="light dark"])
-    .ergane-lockup-dark {
-    display: unset;
-  }
-}
-
-:root:has(> head > meta[name="color-scheme"][content="light"])
-  .theme-toggle
-  .theme-option-dark {
+:root[data-theme="light"] .theme-toggle .theme-option-dark {
   display: inline-flex;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="dark"])
-  .theme-toggle
-  .theme-option-light {
+:root[data-theme="dark"] .theme-toggle .theme-option-light {
   display: inline-flex;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:has(> head > meta[name="color-scheme"][content="light dark"])
-    .theme-toggle
-    .theme-option-dark {
-    display: inline-flex;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:has(> head > meta[name="color-scheme"][content="light dark"])
-    .theme-toggle
-    .theme-option-light {
-    display: inline-flex;
-  }
 }
 
 .app-nav-list[popover] {

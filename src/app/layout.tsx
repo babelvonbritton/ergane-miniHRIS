@@ -23,26 +23,24 @@ export const metadata: Metadata = {
 
 export const instant = false;
 
-const themeScript = `try{var m=document.querySelector('meta[name="color-scheme"]');if(!m){m=document.createElement("meta");m.name="color-scheme";document.head.appendChild(m)}m.content=localStorage.getItem("ergane-color-scheme")??"light dark"}catch(e){}`;
+// The default theme is light. The stored value wins when set; anything
+// else (including a blocked localStorage) falls back to light, so the
+// page is never left without a theme.
+const themeScript = `try{var t=localStorage.getItem("ergane-color-scheme");if(t!=="light"&&t!=="dark"){t="light"}document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="color-scheme"]');if(!m){m=document.createElement("meta");m.name="color-scheme";document.head.appendChild(m)}m.content=t;var c=document.querySelector('meta[name="theme-color"]');if(c){c.content=t==="dark"?"#172C4B":"#FAF6F2"}}catch(e){document.documentElement.dataset.theme="light"}`;
 
 export default async function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const locale = await getLocale();
   return (
-    <html lang={locale} className={`${inter.variable} ${playfair.variable}`}>
+    <html
+      lang={locale}
+      className={`${inter.variable} ${playfair.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        <meta
-          name="theme-color"
-          media="(prefers-color-scheme: light)"
-          content="#FAF6F2"
-        />
-        <meta
-          name="theme-color"
-          media="(prefers-color-scheme: dark)"
-          content="#172C4B"
-        />
+        <meta name="theme-color" content="#FAF6F2" />
       </head>
       <body className="min-h-dvh font-sans antialiased">
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
