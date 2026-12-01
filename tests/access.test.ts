@@ -1,6 +1,7 @@
 import { test, expect } from "vitest";
 import {
   canChangeRoles,
+  canManageAttendance,
   canManageEmployees,
   isCLevel,
 } from "../src/lib/access";
@@ -14,6 +15,14 @@ test("C-Level, Director and HR may manage employees", () => {
 test("manager and employee may not manage employees", () => {
   expect(canManageEmployees("MANAGER")).toBe(false);
   expect(canManageEmployees("EMPLOYEE")).toBe(false);
+});
+
+test("C-Level, Director and HR may manage attendance", () => {
+  expect(canManageAttendance("C_LEVEL")).toBe(true);
+  expect(canManageAttendance("DIRECTOR")).toBe(true);
+  expect(canManageAttendance("HR")).toBe(true);
+  expect(canManageAttendance("MANAGER")).toBe(false);
+  expect(canManageAttendance("EMPLOYEE")).toBe(false);
 });
 
 test("only C-Level is C-Level", () => {

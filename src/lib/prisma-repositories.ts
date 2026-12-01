@@ -1,7 +1,11 @@
 import type { EmploymentStatus, PrismaClient } from "@/generated/client";
 import type {
+  AttendanceInput,
+  AttendanceRecord,
+  AttendanceStore,
   AuditEntry,
   AuditLogWriter,
+  CompanyStore,
   DepartmentRecord,
   DepartmentStore,
   EmployeeFilters,
@@ -13,6 +17,7 @@ import type {
   JobPostingRecord,
   JobPostingStore,
   LeaveRequestStore,
+  OfficeLocation,
   PositionRecord,
   PositionStore,
   UserLookup,
@@ -374,6 +379,156 @@ export class PrismaAuditLogRepository implements AuditLogWriter {
         before: entry.before ?? undefined,
         after: entry.after ?? undefined,
       },
+    });
+  }
+}
+
+const attendanceSelect = {
+  id: true,
+  employeeId: true,
+  checkedInAt: true,
+  checkedOutAt: true,
+  method: true,
+  lat: true,
+  lng: true,
+  accuracy: true,
+  employee: { select: { employeeCode: true, fullName: true } },
+} as const;
+
+type AttendanceRow = {
+  id: string;
+  employeeId: string;
+  checkedInAt: Date;
+  checkedOutAt: Date | null;
+  method: "WEB" | "GPS";
+  lat: number | null;
+  lng: number | null;
+  accuracy: number | null;
+  employee: { employeeCode: string; fullName: string };
+};
+
+function toAttendanceRecord(row: AttendanceRow): AttendanceRecord {
+  return {
+    id: row.id,
+    employeeId: row.employeeId,
+    employeeCode: row.employee.employeeCode,
+    employeeName: row.employee.fullName,
+    checkedInAt: row.checkedInAt,
+    checkedOutAt: row.checkedOutAt,
+    method: row.method,
+    lat: row.lat,
+    lng: row.lng,
+    accuracy: row.accuracy,
+  };
+}
+
+export class PrismaAttendanceRepository implements AttendanceStore {
+  constructor(private readonly client: PrismaClient) {}
+
+  async listByDay(
+    companyId: string,
+    start: Date,
+    end: Date,
+  ): Promise<AttendanceRecord[]> {
+    const rows = await this.client.attendanceRecord.findMany({
+      where: {
+        companyId,
+        checkedInAt: { gte: start, lt: end },
+      },
+      select: attendanceSelect,
+      orderBy: { checkedInAt: "asc" },
+    });
+    return rows.map(toAttendanceRecord);
+  }
+
+  async listByEmployee(
+    companyId: string,
+    employeeId: string,
+    start: Date,
+    end: Date,
+  ): Promise<AttendanceRecord[]> {
+    const rows = await this.client.attendanceRecord.findMany({
+      where: {
+        companyId,
+        employeeId,
+        checkedInAt: { gte: start, lt: end },
+      },
+      select: attendanceSelect,
+      orderBy: { checkedInAt: "desc" },
+    });
+    return rows.map(toAttendanceRecord);
+  }
+
+  async findOpen(
+    companyId: string,
+    employeeId: string,
+    start: Date,
+    end: Date,
+  ): Promise<AttendanceRecord | null> {
+    const row = await this.client.attendanceRecord.findFirst({
+      where: {
+        companyId,
+        employeeId,
+        checkedInAt: { gte: start, lt: end },
+        checkedOutAt: null,
+      },
+      select: attendanceSelect,
+      orderBy: { checkedInAt: "desc" },
+    });
+    return row ? toAttendanceRecord(row) : null;
+  }
+
+  async findById(
+    id: string,
+    companyId: string,
+  ): Promise<AttendanceRecord | null> {
+    const row = await this.client.attendanceRecord.findFirst({
+      where: { id, companyId },
+      select: attendanceSelect,
+    });
+    return row ? toAttendanceRecord(row) : null;
+  }
+
+  async create(
+    companyId: string,
+    input: AttendanceInput,
+  ): Promise<AttendanceRecord> {
+    const row = await this.client.attendanceRecord.create({
+      data: { companyId, ...input },
+      select: attendanceSelect,
+    });
+    return toAttendanceRecord(row);
+  }
+
+  async update(
+    id: string,
+    companyId: string,
+    input: { checkedInAt: Date; checkedOutAt: Date | null },
+  ): Promise<AttendanceRecord> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("AttendanceRecord");
+    const row = await this.client.attendanceRecord.update({
+      where: { id },
+      data: input,
+      select: attendanceSelect,
+    });
+    return toAttendanceRecord(row);
+  }
+
+  async delete(id: string, companyId: string): Promise<void> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("AttendanceRecord");
+    await this.client.attendanceRecord.delete({ where: { id } });
+  }
+}
+
+export class PrismaCompanyRepository implements CompanyStore {
+  constructor(private readonly client: PrismaClient) {}
+
+  findOffice(companyId: string): Promise<OfficeLocation | null> {
+    return this.client.company.findUnique({
+      where: { id: companyId },
+      select: { officeLat: true, officeLng: true, officeRadiusM: true },
     });
   }
 }

@@ -1,0 +1,144 @@
+import { getLocale, getTranslations } from "next-intl/server";
+import Link from "next/link";
+import { canManageAttendance } from "@/lib/access";
+import {
+  dayRange,
+  formatTime,
+  toDateInput,
+} from "@/lib/attendance";
+import { requireCompany } from "@/lib/auth-helpers";
+import { createPrismaClient } from "@/lib/prisma";
+import {
+  PrismaAttendanceRepository,
+  PrismaEmployeeRepository,
+} from "@/lib/prisma-repositories";
+import HistoryDeleteButton from "./HistoryDeleteButton";
+
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string; employeeId?: string }>;
+}) {
+  const t = await getTranslations("attendance");
+  const locale = await getLocale();
+  const { userId, role, companyId } = await requireCompany();
+  const params = await searchParams;
+  const client = createPrismaClient();
+  const employees = new PrismaEmployeeRepository(client);
+  const attendance = new PrismaAttendanceRepository(client);
+  const manage = canManageAttendance(role);
+  const own = await employees.findByUserId(userId, companyId);
+  const date = params.date ?? toDateInput(new Date());
+  const { start, end } = dayRange(new Date(`${date}T00:00:00.000Z`));
+  const employeeId = manage ? (params.employeeId ?? "") : (own?.id ?? "");
+  const records = manage
+    ? (await attendance.listByDay(companyId, start, end)).filter(
+        (record) => !employeeId || record.employeeId === employeeId,
+      )
+    : own
+      ? await attendance.listByEmployee(companyId, own.id, start, end)
+      : [];
+  const allEmployees = manage
+    ? await employees.listByCompany(companyId, { status: "ACTIVE" })
+    : [];
+
+  return (
+    <main className="mx-auto w-full max-w-3xl px-4 py-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h1 className="text-2xl font-semibold">{t("history")}</h1>
+        <Link
+          href="/app/attendance"
+          className="rounded-full border border-border px-4 py-2 text-sm hover:bg-surface-muted motion-safe:transition-colors motion-safe:active:scale-95"
+        >
+          {t("back")}
+        </Link>
+      </div>
+      <p className="mt-1 text-sm text-muted">{t("timesUtc")}</p>
+
+      <form method="get" className="mt-6 flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          {t("date")}
+          <input
+            type="date"
+            name="date"
+            defaultValue={date}
+            className="rounded-xl border border-border bg-surface px-3 py-2"
+          />
+        </label>
+        {manage && (
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            {t("employee")}
+            <select
+              name="employeeId"
+              defaultValue={employeeId}
+              className="rounded-xl border border-border bg-surface px-3 py-2"
+            >
+              <option value="">{t("allEmployees")}</option>
+              {allEmployees.map((employee) => (
+                <option key={employee.id} value={employee.id}>
+                  {employee.fullName} ({employee.employeeCode})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button
+          type="submit"
+          className="rounded-full bg-ergane-navy px-5 py-2.5 text-sm font-medium text-white hover:bg-ergane-navy/90 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+        >
+          {t("show")}
+        </button>
+        {manage && (
+          <Link
+            href="/app/attendance/record"
+            className="rounded-full border border-border px-5 py-2.5 text-sm font-medium hover:bg-surface-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+          >
+            {t("record")}
+          </Link>
+        )}
+      </form>
+
+      {records.length === 0 ? (
+        <p className="mt-6 text-sm text-muted">{t("empty")}</p>
+      ) : (
+        <ul className="mt-6 space-y-2">
+          {records.map((record) => (
+            <li
+              key={record.id}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3"
+            >
+              <div>
+                <p className="font-medium">
+                  {record.employeeName}{" "}
+                  <span className="font-normal text-muted">
+                    ({record.employeeCode})
+                  </span>
+                </p>
+                <p className="text-sm text-muted">
+                  {t("checkedInAt")} {formatTime(record.checkedInAt, locale)}
+                  {" · "}
+                  {record.checkedOutAt
+                    ? `${t("checkedOutAt")} ${formatTime(record.checkedOutAt, locale)}`
+                    : t("notYet")}
+                  {" · "}
+                  {record.method === "GPS" ? t("gps") : t("web")}
+                </p>
+              </div>
+              {manage && (
+                <div className="flex shrink-0 items-center gap-2">
+                  <Link
+                    href={`/app/attendance/${record.id}/edit`}
+                    className="rounded-full border border-border px-3 py-1.5 text-sm hover:bg-surface-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+                  >
+                    {t("editRecord")}
+                  </Link>
+                  <HistoryDeleteButton id={record.id} />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}

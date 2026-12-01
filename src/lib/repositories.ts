@@ -1,4 +1,9 @@
-import type { EmploymentStatus, Prisma, Role } from "@/generated/client";
+import type {
+  CheckInMethod,
+  EmploymentStatus,
+  Prisma,
+  Role,
+} from "@/generated/client";
 
 export type UserRecord = {
   id: string;
@@ -182,4 +187,65 @@ export type AuditEntry = {
 
 export interface AuditLogWriter {
   write(entry: AuditEntry): Promise<void>;
+}
+
+export type AttendanceRecord = {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  checkedInAt: Date;
+  checkedOutAt: Date | null;
+  method: CheckInMethod;
+  lat: number | null;
+  lng: number | null;
+  accuracy: number | null;
+};
+
+export type AttendanceInput = {
+  employeeId: string;
+  checkedInAt: Date;
+  checkedOutAt: Date | null;
+  method: CheckInMethod;
+  lat: number | null;
+  lng: number | null;
+  accuracy: number | null;
+};
+
+export interface AttendanceStore {
+  listByDay(
+    companyId: string,
+    start: Date,
+    end: Date,
+  ): Promise<AttendanceRecord[]>;
+  listByEmployee(
+    companyId: string,
+    employeeId: string,
+    start: Date,
+    end: Date,
+  ): Promise<AttendanceRecord[]>;
+  findOpen(
+    companyId: string,
+    employeeId: string,
+    start: Date,
+    end: Date,
+  ): Promise<AttendanceRecord | null>;
+  findById(id: string, companyId: string): Promise<AttendanceRecord | null>;
+  create(companyId: string, input: AttendanceInput): Promise<AttendanceRecord>;
+  update(
+    id: string,
+    companyId: string,
+    input: { checkedInAt: Date; checkedOutAt: Date | null },
+  ): Promise<AttendanceRecord>;
+  delete(id: string, companyId: string): Promise<void>;
+}
+
+export type OfficeLocation = {
+  officeLat: number | null;
+  officeLng: number | null;
+  officeRadiusM: number | null;
+};
+
+export interface CompanyStore {
+  findOffice(companyId: string): Promise<OfficeLocation | null>;
 }

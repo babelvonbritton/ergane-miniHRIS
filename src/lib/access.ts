@@ -19,6 +19,12 @@ export function canChangeRoles(role: Role): boolean {
   return role === "C_LEVEL";
 }
 
+// The same three roles manage attendance: HR records it, Directors
+// and C-Level oversee it.
+export function canManageAttendance(role: Role): boolean {
+  return MANAGER_ROLES.includes(role);
+}
+
 // Directors are hard-scoped to their own company: every repository
 // call takes the caller's companyId, and there is no cross-company
 // read path anywhere in the app. A Director can never see another

@@ -123,6 +123,28 @@ user's company, and every mutation writes an `AuditLog` row.
 - **Manager**: reads their company's people data; approves leave.
 - **Employee**: sees only their own record.
 
+## Attendance
+
+- Today (`/app/attendance`): the signed-in employee checks in and
+  out from the device (web) or with GPS. GPS reads the browser
+  location and the server only accepts it inside the company's
+  office radius (seed: Jakarta, 100 m); the distance is shown when
+  it is outside. Managers see today's roster: who is in, who is
+  out, who has not arrived.
+- History (`/app/attendance/history`): one day's records, filterable
+  by employee for managers. Employees see only their own.
+- Record (`/app/attendance/record`) and edit: HR, Directors and
+  C-Level can write a record by hand (employee, date, in and out
+  times) and correct or delete one. Every write is audit-logged.
+- A check-in opens one record; checking out closes it. A second
+  check-in the same day opens a second record.
+- Times are UTC wall times for now: the company has no timezone
+  setting yet (that comes with Settings), and a check-in before
+  07:00 WIB lands on the previous UTC day. Office hours are
+  unaffected.
+- GPS spoofing cannot be fully stopped from a web app: the coords
+  and accuracy are recorded with the check-in for the audit trail.
+
 ## Rendering notes
 
 - Every route reads the locale cookie or the session, so the app
