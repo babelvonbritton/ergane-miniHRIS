@@ -285,3 +285,12 @@ Package name `ergane`, version `0.1.0`. Fresh project, no remote repo yet.
 - `src/auth.ts`: session `maxAge` 7 days, `updateAge` 24h (was the
   Auth.js 30-day default). Active users stay signed in; idle for 7
   days returns to login. README rendering notes updated.
+
+## postinstall prisma generate (2026-12-01, Rein)
+
+- `src/generated` is gitignored and there was no step regenerating
+  it, so a fresh Vercel install would build code importing a client
+  that isn't there. Added `"postinstall": "prisma generate"` to
+  package.json. Proved by `rm -rf node_modules src/generated &&
+  npm ci` (exit 0, client regenerated, no DATABASE_URL set),
+  then typecheck/tests/lint/build all green.
