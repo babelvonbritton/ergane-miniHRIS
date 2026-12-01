@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { createPrismaClient } from "../src/lib/prisma";
 
 const prisma = createPrismaClient();
