@@ -129,19 +129,19 @@ test("storage is configured only when the Blob token is set", () => {
 
 test("the ERGANE_-prefixed token name works too", () => {
   const previousStandard = process.env.BLOB_READ_WRITE_TOKEN;
-  const previousPrefixed = process.env.ERGANE_BLOB_READ_WRITE_TOKEN;
+  const previousPrefixed = process.env.ERGANE_READ_WRITE_TOKEN;
   try {
     delete process.env.BLOB_READ_WRITE_TOKEN;
-    delete process.env.ERGANE_BLOB_READ_WRITE_TOKEN;
+    delete process.env.ERGANE_READ_WRITE_TOKEN;
     expect(isCvStorageConfigured()).toBe(false);
-    process.env.ERGANE_BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test";
+    process.env.ERGANE_READ_WRITE_TOKEN = "vercel_blob_rw_test";
     expect(isCvStorageConfigured()).toBe(true);
     expect(createCvStorage()).not.toBeNull();
   } finally {
     if (previousStandard === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
     else process.env.BLOB_READ_WRITE_TOKEN = previousStandard;
     if (previousPrefixed === undefined)
-      delete process.env.ERGANE_BLOB_READ_WRITE_TOKEN;
-    else process.env.ERGANE_BLOB_READ_WRITE_TOKEN = previousPrefixed;
+      delete process.env.ERGANE_READ_WRITE_TOKEN;
+    else process.env.ERGANE_READ_WRITE_TOKEN = previousPrefixed;
   }
 });

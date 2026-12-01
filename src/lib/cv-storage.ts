@@ -8,11 +8,14 @@
 //
 // Env: BLOB_READ_WRITE_TOKEN, added automatically when the Blob
 // store is created in the Vercel dashboard — or
-// ERGANE_BLOB_READ_WRITE_TOKEN, when the store was connected
-// with the ERGANE_ prefix. Either name works; the standard one
-// wins if both are set. Without a token, storage is unavailable
-// and the apply form refuses instead of accepting applications
-// with no CV.
+// ERGANE_READ_WRITE_TOKEN, when the store was connected with
+// the ERGANE_ prefix (Vercel drops the BLOB_ part: the three
+// variables it adds are ERGANE_READ_WRITE_TOKEN,
+// ERGANE_STORE_ID and ERGANE_WEBHOOK_PUBLIC_KEY; only the
+// token is needed here, it already identifies the store).
+// Either token name works; the standard one wins if both are
+// set. Without a token, storage is unavailable and the apply
+// form refuses instead of accepting applications with no CV.
 import { randomUUID } from "node:crypto";
 import {
   BlobNotFoundError,
@@ -61,7 +64,7 @@ export function cvKeyFor(postingId: string): string {
 function readBlobToken(): string | undefined {
   return (
     process.env.BLOB_READ_WRITE_TOKEN ??
-    process.env.ERGANE_BLOB_READ_WRITE_TOKEN
+    process.env.ERGANE_READ_WRITE_TOKEN
   );
 }
 
