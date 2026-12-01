@@ -9,7 +9,8 @@ import {
   PrismaJobPostingRepository,
 } from "@/lib/prisma-repositories";
 import { isApplyAllowed } from "@/lib/rate-limit";
-import { applyForPosting } from "@/lib/recruitment";
+import { createCvStorage } from "@/lib/cv-storage";
+import { applyForPosting, prepareCvUpload } from "@/lib/recruitment";
 import {
   validateApplyForm,
   type ApplyFormValues,
@@ -22,54 +23,66 @@ function stores() {
     stages: new PrismaApplicationStageRepository(client),
     applicants: new PrismaApplicantRepository(client),
     audit: new PrismaAuditLogRepository(client),
+    storage: createCvStorage(),
   };
 }
 
-function text(formData: FormData, key: string): string {
-  const value = formData.get(key);
-  return typeof value === "string" ? value : "";
-}
+export type UploadRequestResult =
+  | { ok: true; uploadUrl: string; key: string }
+  | { ok: false; error: string };
 
-export type ApplyFormState = {
-  ok: boolean;
-  errors: Partial<Record<keyof ApplyFormValues | "form", string>>;
-  values: ApplyFormValues;
-};
+export type ConfirmResult =
+  | { ok: true }
+  | { ok: false; error: string };
 
-export async function submitApplication(
-  postingId: string,
-  prevState: ApplyFormState,
-  formData: FormData,
-): Promise<ApplyFormState> {
-  const values: ApplyFormValues = {
-    fullName: text(formData, "fullName"),
-    email: text(formData, "email"),
-    message: text(formData, "message"),
-  };
-  const errors = validateApplyForm(values);
-  if (Object.keys(errors).length > 0) return { ok: false, errors, values };
+async function clientIp(): Promise<string> {
   const forwardedFor = (await headers()).get("x-forwarded-for");
-  const ip = forwardedFor?.split(",")[0]?.trim() || "unknown";
-  if (!(await isApplyAllowed(ip))) {
-    return { ok: false, errors: { form: "rateLimited" }, values };
+  return forwardedFor?.split(",")[0]?.trim() || "unknown";
+}
+
+// Step one of applying: validate the fields, charge the rate
+// limit, and hand the browser a presigned PUT URL for R2. The
+// file goes straight to R2 — never through this function —
+// because a serverless request body is capped at 4.5 MB and a
+// 5 MB CV would not fit through it.
+export async function requestCvUpload(
+  postingId: string,
+  values: ApplyFormValues,
+): Promise<UploadRequestResult> {
+  const errors = validateApplyForm(values);
+  if (Object.keys(errors).length > 0) {
+    return { ok: false, error: Object.values(errors)[0] ?? "invalid" };
+  }
+  if (!(await isApplyAllowed(await clientIp()))) {
+    return { ok: false, error: "rateLimited" };
+  }
+  const result = await prepareCvUpload(stores(), postingId, values.email);
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true, uploadUrl: result.uploadUrl, key: result.key };
+}
+
+// Step two: the browser has PUT the CV to R2. The server verifies
+// the object (exists, ≤ 5 MB, a real PDF) and only then creates
+// the Applicant — no Applicant row ever exists without a verified
+// CV. A key that does not belong to this posting is refused.
+export async function confirmApplication(
+  postingId: string,
+  values: ApplyFormValues,
+  key: string,
+): Promise<ConfirmResult> {
+  const errors = validateApplyForm(values);
+  if (Object.keys(errors).length > 0) {
+    return { ok: false, error: Object.values(errors)[0] ?? "invalid" };
+  }
+  if (!key.startsWith(`cvs/${postingId}/`)) {
+    return { ok: false, error: "invalidCv" };
   }
   const result = await applyForPosting(stores(), postingId, {
     fullName: values.fullName,
     email: values.email,
     message: values.message,
+    cvKey: key,
   });
-  if (!result.ok) {
-    const field =
-      result.error === "notFound"
-        ? { form: "notFound" }
-        : result.error === "duplicate"
-          ? { form: "duplicate" }
-          : { form: "unknown" };
-    return { ok: false, errors: field, values };
-  }
-  return {
-    ok: true,
-    errors: {},
-    values: { fullName: "", email: "", message: "" },
-  };
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true };
 }

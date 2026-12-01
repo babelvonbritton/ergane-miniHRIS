@@ -19,6 +19,11 @@ type HistoryDetail = {
   note?: string;
 };
 
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
 function historyDetail(
   action: string,
   before: Record<string, unknown> | null,
@@ -109,6 +114,25 @@ export default async function Page({
           </span>
         )}
       </div>
+
+      {applicant.cvKey && (
+        <div className="mt-8 max-w-xl">
+          <h2 className="text-sm font-medium">{t("cv")}</h2>
+          <p className="mt-2">
+            <a
+              href={`/api/recruitment/applicants/${applicant.id}/cv`}
+              className="text-sm font-medium text-ergane-navy underline hover:text-ergane-navy/80 motion-safe:transition-colors"
+            >
+              {t("downloadCv", {
+                size:
+                  applicant.cvSize !== null
+                    ? formatFileSize(applicant.cvSize)
+                    : "—",
+              })}
+            </a>
+          </p>
+        </div>
+      )}
 
       {canManage && (
         <div className="mt-8">

@@ -1,8 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { submitApplication, type ApplyFormState } from "./actions";
+import { confirmApplication, requestCvUpload } from "./actions";
+import {
+  validateApplyForm,
+  validateCvFile,
+  type ApplyFormValues,
+} from "@/lib/recruitment-validation";
 
 const inputClass =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 aria-invalid:border-danger";
@@ -19,30 +24,121 @@ function FieldError({ id, code }: { id: string; code?: string }) {
   );
 }
 
-export default function ApplyForm({ postingId }: { postingId: string }) {
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+export default function ApplyForm({
+  postingId,
+  cvStorageConfigured,
+}: {
+  postingId: string;
+  cvStorageConfigured: boolean;
+}) {
   const t = useTranslations("careers");
-  const [state, formAction, isPending] = useActionState<
-    ApplyFormState,
-    FormData
-  >(submitApplication.bind(null, postingId), {
-    ok: false,
-    errors: {},
-    values: { fullName: "", email: "", message: "" },
+  const [values, setValues] = useState<ApplyFormValues>({
+    fullName: "",
+    email: "",
+    message: "",
   });
-  if (state.ok) {
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<keyof ApplyFormValues, string>>
+  >({});
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | undefined>();
+  const [formError, setFormError] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  if (!cvStorageConfigured) {
+    return (
+      <p role="status" className="mt-6 rounded-xl border border-border bg-surface p-5">
+        {t("cvUnavailable")}
+      </p>
+    );
+  }
+
+  if (done) {
     return (
       <p role="status" className="mt-6 rounded-xl border border-border bg-surface p-5">
         {t("applySuccess")}
       </p>
     );
   }
-  const errors = state.errors;
+
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0] ?? null;
+    setFile(picked);
+    // The file error is shown once the user has picked a file, and
+    // clears as soon as they pick a valid one.
+    setFileError(picked ? validateCvFile(picked) : undefined);
+  }
+
+  function focusFirstInvalid() {
+    formRef.current
+      ?.querySelector<HTMLElement>("[aria-invalid='true']")
+      ?.focus();
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(undefined);
+    const errors = validateApplyForm(values);
+    if (!file) {
+      setFileError("cvRequired");
+    }
+    if (Object.keys(errors).length > 0 || !file || fileError) {
+      setFieldErrors(errors);
+      if (!file) fileRef.current?.focus();
+      else focusFirstInvalid();
+      return;
+    }
+    setBusy(true);
+    try {
+      const requested = await requestCvUpload(postingId, values);
+      if (!requested.ok) {
+        setFormError(requested.error);
+        return;
+      }
+      const uploaded = await fetch(requested.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": "application/pdf" },
+        body: file,
+      });
+      if (!uploaded.ok) {
+        setFormError("unknown");
+        return;
+      }
+      const confirmed = await confirmApplication(
+        postingId,
+        values,
+        requested.key,
+      );
+      if (!confirmed.ok) {
+        setFormError(confirmed.error);
+        return;
+      }
+      setDone(true);
+    } catch {
+      setFormError("unknown");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <form action={formAction} className="mt-6 flex max-w-xl flex-col gap-5">
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      className="mt-6 flex max-w-xl flex-col gap-5"
+    >
       <h2 className="text-lg font-semibold">{t("applyTitle")}</h2>
-      {errors.form && (
+      {formError && (
         <p role="alert" className={errorClass}>
-          {t(`errors.${errors.form}`)}
+          {t(`errors.${formError}`)}
         </p>
       )}
       <div>
@@ -54,12 +150,17 @@ export default function ApplyForm({ postingId }: { postingId: string }) {
           name="fullName"
           type="text"
           autoComplete="name"
-          defaultValue={state.values.fullName}
-          aria-invalid={!!errors.fullName}
-          aria-describedby={errors.fullName ? "fullName-error" : undefined}
+          value={values.fullName}
+          onChange={(event) =>
+            setValues({ ...values, fullName: event.target.value })
+          }
+          aria-invalid={!!fieldErrors.fullName}
+          aria-describedby={
+            fieldErrors.fullName ? "fullName-error" : undefined
+          }
           className={inputClass}
         />
-        <FieldError id="fullName-error" code={errors.fullName} />
+        <FieldError id="fullName-error" code={fieldErrors.fullName} />
       </div>
       <div>
         <label htmlFor="email" className={labelClass}>
@@ -70,12 +171,15 @@ export default function ApplyForm({ postingId }: { postingId: string }) {
           name="email"
           type="email"
           autoComplete="email"
-          defaultValue={state.values.email}
-          aria-invalid={!!errors.email}
-          aria-describedby={errors.email ? "email-error" : undefined}
+          value={values.email}
+          onChange={(event) =>
+            setValues({ ...values, email: event.target.value })
+          }
+          aria-invalid={!!fieldErrors.email}
+          aria-describedby={fieldErrors.email ? "email-error" : undefined}
           className={inputClass}
         />
-        <FieldError id="email-error" code={errors.email} />
+        <FieldError id="email-error" code={fieldErrors.email} />
       </div>
       <div>
         <label htmlFor="message" className={labelClass}>
@@ -85,20 +189,48 @@ export default function ApplyForm({ postingId }: { postingId: string }) {
           id="message"
           name="message"
           rows={4}
-          defaultValue={state.values.message}
-          aria-invalid={!!errors.message}
-          aria-describedby={errors.message ? "message-error" : undefined}
+          value={values.message}
+          onChange={(event) =>
+            setValues({ ...values, message: event.target.value })
+          }
+          aria-invalid={!!fieldErrors.message}
+          aria-describedby={fieldErrors.message ? "message-error" : undefined}
           className={inputClass}
         />
-        <FieldError id="message-error" code={errors.message} />
+        <FieldError id="message-error" code={fieldErrors.message} />
+      </div>
+      <div>
+        <label htmlFor="cv" className={labelClass}>
+          {t("cvLabel")}
+        </label>
+        <input
+          ref={fileRef}
+          id="cv"
+          name="cv"
+          type="file"
+          accept="application/pdf,.pdf"
+          onChange={handleFileChange}
+          aria-invalid={!!fileError}
+          aria-describedby={fileError ? "cv-error" : "cv-hint"}
+          className={inputClass}
+        />
+        <p id="cv-hint" className="mt-1 text-sm text-muted">
+          {t("cvHint")}
+        </p>
+        {file && !fileError && (
+          <p className="mt-1 text-sm text-muted">
+            {file.name} · {formatFileSize(file.size)}
+          </p>
+        )}
+        <FieldError id="cv-error" code={fileError} />
       </div>
       <div>
         <button
           type="submit"
-          disabled={isPending}
+          disabled={busy}
           className="rounded-full bg-button-primary px-5 py-2.5 font-medium text-button-primary-text hover:bg-button-primary-hover disabled:opacity-60 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
         >
-          {isPending ? t("saving") : t("applySubmit")}
+          {busy ? t("uploading") : t("applySubmit")}
         </button>
       </div>
     </form>

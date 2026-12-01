@@ -3,6 +3,12 @@
 // form translates them, so this module stays free of any locale.
 import type { PostingStatus, Role } from "@/generated/client";
 import { ROLES } from "./employee-validation";
+import { parseUtcDate } from "./leave";
+
+// The CV size limit, shared by the form check and the server
+// verification: 5 MB. It lives here so the client bundle never
+// imports the storage module (and its AWS SDK) for one number.
+export const CV_MAX_BYTES = 5 * 1024 * 1024;
 
 export const POSTING_STATUSES: PostingStatus[] = [
   "DRAFT",
@@ -17,6 +23,7 @@ export type PostingFormValues = {
   requirements: string;
   salaryMin: string;
   salaryMax: string;
+  closesAt: string;
   status: string;
 };
 
@@ -44,9 +51,25 @@ export function validatePostingForm(
   if (max === null) errors.salaryMax = "invalid";
   if (typeof min === "number" && typeof max === "number" && min > max)
     errors.salaryMax = "salaryRange";
+  if (values.closesAt && !parseUtcDate(values.closesAt))
+    errors.closesAt = "invalid";
   if (!POSTING_STATUSES.includes(values.status as PostingStatus))
     errors.status = "invalid";
   return errors;
+}
+
+// The closing date the form gives is a calendar day, the last day
+// the posting is open; it is stored as the end of that day in UTC,
+// so the posting stays open through its closing date.
+export function closesAtToDate(value: string): Date | null {
+  const date = parseUtcDate(value);
+  if (!date) return null;
+  date.setUTCHours(23, 59, 59, 999);
+  return date;
+}
+
+export function closesAtToValue(date: Date | null): string {
+  return date ? date.toISOString().slice(0, 10) : "";
 }
 
 // A salary field is empty (no salary) or a whole number of rupiah.
@@ -117,4 +140,23 @@ export function validateNotesForm(values: { notes: string }): {
 } {
   if (values.notes.trim().length > 1000) return { notes: "tooLong" };
   return {};
+}
+
+// The CV a visitor uploads: it must be a PDF (by type, or by
+// .pdf name when the browser reports no type) and no larger than
+// 5 MB. The server verifies the same limits again on the stored
+// object, so a forged client check cannot smuggle a file through.
+export type CvFileError = "invalidCv" | "tooLarge" | "cvRequired";
+
+export function validateCvFile(file: {
+  type: string;
+  size: number;
+  name: string;
+}): CvFileError | undefined {
+  const isPdf =
+    file.type === "application/pdf" ||
+    (file.type === "" && file.name.toLowerCase().endsWith(".pdf"));
+  if (!isPdf) return "invalidCv";
+  if (file.size > CV_MAX_BYTES) return "tooLarge";
+  return undefined;
 }

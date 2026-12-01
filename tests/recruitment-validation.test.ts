@@ -16,11 +16,22 @@ const validPosting: PostingFormValues = {
   requirements: "Two years of React experience.",
   salaryMin: "8000000",
   salaryMax: "12000000",
+  closesAt: "",
   status: "PUBLISHED",
 };
 
 test("a complete posting validates", () => {
   expect(validatePostingForm(validPosting)).toEqual({});
+});
+
+test("the closing date is optional and must be a real calendar date", () => {
+  expect(validatePostingForm({ ...validPosting, closesAt: "2026-12-31" })).toEqual({});
+  expect(validatePostingForm({ ...validPosting, closesAt: "2026-02-30" })).toEqual({
+    closesAt: "invalid",
+  });
+  expect(validatePostingForm({ ...validPosting, closesAt: "31-12-2026" })).toEqual({
+    closesAt: "invalid",
+  });
 });
 
 test("posting content fields are optional and bounded", () => {

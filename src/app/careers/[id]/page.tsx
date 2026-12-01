@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ErganeLockup from "@/components/ErganeLockup";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import { isCvStorageConfigured } from "@/lib/cv-storage";
 import { formatIDR } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
@@ -64,6 +65,16 @@ export default async function CareersDetailPage({
                 })}
         </p>
       )}
+      {posting.closesAt && (
+        <p className="mt-3 text-sm text-muted">
+          {t("closesAt", {
+            date: new Intl.DateTimeFormat(locale, {
+              dateStyle: "medium",
+              timeZone: "UTC",
+            }).format(posting.closesAt),
+          })}
+        </p>
+      )}
       <p className="mt-4 whitespace-pre-line">{posting.description}</p>
       {posting.responsibilities && (
         <section className="mt-8">
@@ -79,7 +90,10 @@ export default async function CareersDetailPage({
           <p className="mt-2 whitespace-pre-line">{posting.requirements}</p>
         </section>
       )}
-      <ApplyForm postingId={posting.id} />
+      <ApplyForm
+        postingId={posting.id}
+        cvStorageConfigured={isCvStorageConfigured()}
+      />
     </main>
   );
 }

@@ -22,6 +22,7 @@ import {
   type HireInput,
 } from "@/lib/recruitment";
 import {
+  closesAtToDate,
   validateHireForm,
   validateNotesForm,
   validatePostingForm,
@@ -62,6 +63,7 @@ function auditPosting(record: JobPostingDetails) {
     requirements: record.requirements,
     salaryMin: record.salaryMin,
     salaryMax: record.salaryMax,
+    closesAt: record.closesAt?.toISOString() ?? null,
     status: record.status,
   };
 }
@@ -79,6 +81,7 @@ function readPostingValues(formData: FormData): PostingFormValues {
     requirements: text(formData, "requirements"),
     salaryMin: text(formData, "salaryMin"),
     salaryMax: text(formData, "salaryMax"),
+    closesAt: text(formData, "closesAt"),
     status: text(formData, "status"),
   };
 }
@@ -91,6 +94,9 @@ function toPostingInput(values: PostingFormValues) {
     requirements: values.requirements.trim() || null,
     salaryMin: toNullableInt(values.salaryMin),
     salaryMax: toNullableInt(values.salaryMax),
+    closesAt: values.closesAt.trim()
+      ? closesAtToDate(values.closesAt)
+      : null,
     status: values.status as PostingStatus,
   };
 }

@@ -24,6 +24,7 @@ export default async function Page() {
           requirements: "",
           salaryMin: "",
           salaryMax: "",
+          closesAt: "",
           status: "DRAFT",
         }}
         cancelHref="/app/recruitment"

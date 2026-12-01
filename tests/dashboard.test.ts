@@ -19,6 +19,8 @@ test("dashboard counts aggregate the four stores", async () => {
         update: async () => {
           throw new Error("fake postings cannot update");
         },
+        listExpired: async () => [],
+        close: async () => {},
       },
     },
     "c1",

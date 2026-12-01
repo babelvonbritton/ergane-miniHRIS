@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireManageRecruitment } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
+import { closesAtToValue } from "@/lib/recruitment-validation";
 import PostingForm from "../../PostingForm";
 
 export default async function Page({
@@ -39,6 +40,7 @@ export default async function Page({
           requirements: posting.requirements ?? "",
           salaryMin: posting.salaryMin?.toString() ?? "",
           salaryMax: posting.salaryMax?.toString() ?? "",
+          closesAt: closesAtToValue(posting.closesAt),
           status: posting.status,
         }}
         cancelHref={`/app/recruitment/${posting.id}`}

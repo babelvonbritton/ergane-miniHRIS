@@ -25,6 +25,8 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
     stageId: "s1",
     stageName: "Applied",
     notes: null,
+    cvKey: null,
+    cvSize: null,
     createdAt: new Date("2026-12-01"),
     jobPostingId: "p1",
     jobPostingTitle: "Staff Administrasi",
@@ -157,6 +159,8 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
       updateNotes: async () => {
         throw new Error("must not update notes");
       },
+      clearCv: async () => {},
+      listCvKeys: async () => [],
     },
     stages: {
       listByCompany: async () => [...stages],

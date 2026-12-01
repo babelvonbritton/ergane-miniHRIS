@@ -5,6 +5,11 @@
 // end of the pipeline when the company does not have one yet.
 import type { Role } from "@/generated/client";
 import {
+  cvKeyFor,
+  verifyCvUpload,
+  type CvStorage,
+} from "./cv-storage";
+import {
   createEmployeeRecord,
   type CreateEmployeeDeps,
   type CreateEmployeeError,
@@ -99,32 +104,85 @@ export async function hireApplicant(
 export type ApplyDeps = {
   postings: Pick<JobPostingStore, "findPublishedById">;
   stages: ApplicationStageStore;
-  applicants: Pick<ApplicantStore, "findByPostingAndEmail" | "create">;
+  applicants: Pick<
+    ApplicantStore,
+    "findByPostingAndEmail" | "create"
+  >;
   audit: AuditLogWriter;
+  storage: CvStorage | null;
 };
 
-export type ApplyError = "notFound" | "duplicate" | "unknown";
+export type ApplyError =
+  | "notFound"
+  | "duplicate"
+  | "invalidCv"
+  | "storageUnavailable"
+  | "unknown";
 
 export type ApplyResult =
   | { ok: true; applicantId: string }
   | { ok: false; error: ApplyError };
 
+export type PrepareUploadResult =
+  | { ok: true; uploadUrl: string; key: string }
+  | { ok: false; error: ApplyError };
+
+// Step one of applying: the posting must be published and open,
+// the email must not have applied already, and storage must be
+// configured. No Applicant row is created here — the key is only
+// reserved, and the browser uploads the CV straight to R2 with
+// the presigned URL. An upload that is never confirmed is swept
+// by the daily purge (see cv-purge.ts).
+export async function prepareCvUpload(
+  deps: Pick<ApplyDeps, "postings" | "applicants" | "storage">,
+  postingId: string,
+  email: string,
+): Promise<PrepareUploadResult> {
+  const posting = await deps.postings.findPublishedById(postingId);
+  if (!posting) return { ok: false, error: "notFound" };
+  const trimmed = email.trim();
+  if (await deps.applicants.findByPostingAndEmail(postingId, trimmed)) {
+    return { ok: false, error: "duplicate" };
+  }
+  if (!deps.storage) return { ok: false, error: "storageUnavailable" };
+  const key = cvKeyFor(postingId);
+  const { url } = await deps.storage.createUploadUrl(key);
+  return { ok: true, uploadUrl: url, key };
+}
+
 // A public application: anyone may submit it, so the checks are
-// strict — the posting must be published, and one email may apply
-// to a posting only once. The application lands in the first
-// pipeline stage, with the visitor's message as its notes. A
-// company with no stages at all gets an Applied stage, so a
-// published posting is never un-apply-able.
+// strict — the posting must be published and open, and one email
+// may apply to a posting only once. The application lands in the
+// first pipeline stage, with the visitor's message as its notes.
+// The CV is verified before the Applicant row is created: a file
+// that fails verification is deleted from R2 and no application
+// is recorded. A company with no stages at all gets an Applied
+// stage, so a published posting is never un-apply-able.
 export async function applyForPosting(
   deps: ApplyDeps,
   postingId: string,
-  input: { fullName: string; email: string; message: string },
+  input: {
+    fullName: string;
+    email: string;
+    message: string;
+    cvKey: string;
+  },
 ): Promise<ApplyResult> {
+  if (!deps.storage) return { ok: false, error: "storageUnavailable" };
   const posting = await deps.postings.findPublishedById(postingId);
-  if (!posting) return { ok: false, error: "notFound" };
+  if (!posting) {
+    await deps.storage.delete(input.cvKey).catch(() => {});
+    return { ok: false, error: "notFound" };
+  }
   const email = input.email.trim();
   if (await deps.applicants.findByPostingAndEmail(postingId, email)) {
+    await deps.storage.delete(input.cvKey).catch(() => {});
     return { ok: false, error: "duplicate" };
+  }
+  const verified = await verifyCvUpload(deps.storage, input.cvKey);
+  if (!verified.ok) {
+    await deps.storage.delete(input.cvKey).catch(() => {});
+    return { ok: false, error: "invalidCv" };
   }
   const stages = await deps.stages.listByCompany(posting.companyId);
   const first =
@@ -138,6 +196,8 @@ export async function applyForPosting(
     email,
     stageId: first.id,
     notes: input.message.trim() || null,
+    cvKey: input.cvKey,
+    cvSize: verified.size,
   });
   // The applicant is the actor: there is no signed-in user on a
   // public application, and the audit row is the trail that an
@@ -152,6 +212,7 @@ export async function applyForPosting(
       fullName: created.fullName,
       email: created.email,
       stage: first.name,
+      cvSize: verified.size,
     },
   });
   return { ok: true, applicantId: created.id };

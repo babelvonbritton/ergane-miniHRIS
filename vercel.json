@@ -1,1 +1,1 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","regions":["sin1"]}
+{"$schema":"https://openapi.vercel.sh/vercel.json","crons":[{"path":"/api/cron/purge-expired-postings","schedule":"0 2 * * *"}],"regions":["sin1"]}

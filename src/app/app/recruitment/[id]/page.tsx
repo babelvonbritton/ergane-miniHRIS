@@ -62,6 +62,16 @@ export default async function Page({
                     })}
             </p>
           )}
+          {posting.closesAt && (
+            <p className="mt-3 text-sm text-muted">
+              {t("closesAt", {
+                date: new Intl.DateTimeFormat(locale, {
+                  dateStyle: "medium",
+                  timeZone: "UTC",
+                }).format(posting.closesAt),
+              })}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <StatusPill

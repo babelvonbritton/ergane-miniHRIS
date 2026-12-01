@@ -29,6 +29,7 @@ import type {
   EmployeeInput,
   EmployeeRecord,
   EmployeeStore,
+  ExpiredPosting,
   InvitationLookup,
   InvitationRecord,
   JobPostingDetails,
@@ -480,13 +481,20 @@ export class PrismaJobPostingRepository implements JobPostingStore {
 
   countPublishedByCompany(companyId: string): Promise<number> {
     return this.client.jobPosting.count({
-      where: { companyId, status: "PUBLISHED" },
+      where: {
+        companyId,
+        status: "PUBLISHED",
+        OR: [{ closesAt: null }, { closesAt: { gt: new Date() } }],
+      },
     });
   }
 
   async listPublished(): Promise<JobPostingRecord[]> {
     const postings = await this.client.jobPosting.findMany({
-      where: { status: "PUBLISHED" },
+      where: {
+        status: "PUBLISHED",
+        OR: [{ closesAt: null }, { closesAt: { gt: new Date() } }],
+      },
       include: { company: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
     });
@@ -498,13 +506,18 @@ export class PrismaJobPostingRepository implements JobPostingStore {
       requirements: posting.requirements,
       salaryMin: posting.salaryMin,
       salaryMax: posting.salaryMax,
+      closesAt: posting.closesAt,
       companyName: posting.company.name,
     }));
   }
 
   async findPublishedById(id: string): Promise<PublishedPosting | null> {
     const posting = await this.client.jobPosting.findFirst({
-      where: { id, status: "PUBLISHED" },
+      where: {
+        id,
+        status: "PUBLISHED",
+        OR: [{ closesAt: null }, { closesAt: { gt: new Date() } }],
+      },
       include: { company: { select: { name: true } } },
     });
     return posting
@@ -517,6 +530,7 @@ export class PrismaJobPostingRepository implements JobPostingStore {
           requirements: posting.requirements,
           salaryMin: posting.salaryMin,
           salaryMax: posting.salaryMax,
+          closesAt: posting.closesAt,
           companyName: posting.company.name,
         }
       : null;
@@ -573,6 +587,35 @@ export class PrismaJobPostingRepository implements JobPostingStore {
     });
     return toJobPostingDetails(posting);
   }
+
+  // Postings past their closing date that are not closed yet. A
+  // posting that failed to close on a previous purge run stays
+  // PUBLISHED, so it is returned again until it closes.
+  async listExpired(now: Date): Promise<ExpiredPosting[]> {
+    const postings = await this.client.jobPosting.findMany({
+      where: {
+        status: { not: "CLOSED" },
+        closesAt: { lt: now },
+      },
+      include: {
+        applicants: { select: { id: true, cvKey: true } },
+      },
+    });
+    return postings.map((posting) => ({
+      id: posting.id,
+      companyId: posting.companyId,
+      applicants: posting.applicants,
+    }));
+  }
+
+  async close(id: string, companyId: string): Promise<void> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("JobPosting");
+    await this.client.jobPosting.update({
+      where: { id },
+      data: { status: "CLOSED" },
+    });
+  }
 }
 
 type JobPostingDetailsRow = {
@@ -583,6 +626,7 @@ type JobPostingDetailsRow = {
   requirements: string | null;
   salaryMin: number | null;
   salaryMax: number | null;
+  closesAt: Date | null;
   status: PostingStatus;
   isDemo: boolean;
   createdAt: Date;
@@ -598,6 +642,7 @@ function toJobPostingDetails(row: JobPostingDetailsRow): JobPostingDetails {
     requirements: row.requirements,
     salaryMin: row.salaryMin,
     salaryMax: row.salaryMax,
+    closesAt: row.closesAt,
     status: row.status,
     isDemo: row.isDemo,
     applicantCount: row._count.applicants,
@@ -611,6 +656,8 @@ const applicantSelect = {
   email: true,
   stageId: true,
   notes: true,
+  cvKey: true,
+  cvSize: true,
   createdAt: true,
   stage: { select: { name: true } },
   jobPosting: { select: { id: true, title: true, companyId: true } },
@@ -622,6 +669,8 @@ type ApplicantRow = {
   email: string;
   stageId: string;
   notes: string | null;
+  cvKey: string | null;
+  cvSize: number | null;
   createdAt: Date;
   stage: { name: string };
   jobPosting: { id: string; title: string; companyId: string };
@@ -635,6 +684,8 @@ function toApplicantRecord(row: ApplicantRow): ApplicantRecord {
     stageId: row.stageId,
     stageName: row.stage.name,
     notes: row.notes,
+    cvKey: row.cvKey,
+    cvSize: row.cvSize,
     createdAt: row.createdAt,
   };
 }
@@ -768,6 +819,23 @@ export class PrismaApplicantRepository implements ApplicantStore {
       select: applicantSelect,
     });
     return toApplicantDetails(row);
+  }
+
+  async clearCv(id: string, companyId: string): Promise<void> {
+    const existing = await this.findById(id, companyId);
+    if (!existing) throw new RecordNotFoundError("Applicant");
+    await this.client.applicant.update({
+      where: { id },
+      data: { cvKey: null, cvSize: null },
+    });
+  }
+
+  async listCvKeys(): Promise<string[]> {
+    const rows = await this.client.applicant.findMany({
+      where: { cvKey: { not: null } },
+      select: { cvKey: true },
+    });
+    return rows.map((row) => row.cvKey as string);
   }
 }
 

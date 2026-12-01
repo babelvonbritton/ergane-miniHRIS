@@ -17,6 +17,7 @@ const FALLBACK_POSTINGS: JobPostingRecord[] = [
     requirements: null,
     salaryMin: null,
     salaryMax: null,
+    closesAt: null,
     companyName: "PT Contoh Sejahtera",
   },
   {
@@ -28,6 +29,7 @@ const FALLBACK_POSTINGS: JobPostingRecord[] = [
     requirements: null,
     salaryMin: null,
     salaryMax: null,
+    closesAt: null,
     companyName: "PT Contoh Sejahtera",
   },
 ];

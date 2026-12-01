@@ -321,6 +321,7 @@ model JobPosting {
   requirements   String?
   salaryMin      Int?
   salaryMax      Int?
+  closesAt       DateTime?
   status         PostingStatus @default(DRAFT)
   isDemo         Boolean       @default(false)
   applicants     Applicant[]
@@ -329,6 +330,7 @@ model JobPosting {
 
   @@index([companyId])
   @@index([companyId, status])
+  @@index([status, closesAt])
 }
 
 model ApplicationStage {
@@ -354,6 +356,8 @@ model Applicant {
   stageId      String
   stage        ApplicationStage @relation(fields: [stageId], references: [id])
   notes        String?
+  cvKey        String?
+  cvSize       Int?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 

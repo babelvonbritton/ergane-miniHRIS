@@ -292,6 +292,7 @@ export type JobPostingRecord = {
   requirements: string | null;
   salaryMin: number | null;
   salaryMax: number | null;
+  closesAt: Date | null;
   companyName: string;
 };
 
@@ -307,6 +308,7 @@ export type JobPostingDetails = {
   requirements: string | null;
   salaryMin: number | null;
   salaryMax: number | null;
+  closesAt: Date | null;
   status: PostingStatus;
   isDemo: boolean;
   applicantCount: number;
@@ -324,7 +326,14 @@ export type JobPostingInput = {
   requirements: string | null;
   salaryMin: number | null;
   salaryMax: number | null;
+  closesAt: Date | null;
   status: PostingStatus;
+};
+
+export type ExpiredPosting = {
+  id: string;
+  companyId: string;
+  applicants: { id: string; cvKey: string | null }[];
 };
 
 export interface JobPostingStore {
@@ -348,6 +357,8 @@ export interface JobPostingStore {
     companyId: string,
     input: JobPostingInput,
   ): Promise<JobPostingDetails>;
+  listExpired(now: Date): Promise<ExpiredPosting[]>;
+  close(id: string, companyId: string): Promise<void>;
 }
 
 export type ApplicationStageRecord = {
@@ -379,6 +390,8 @@ export type ApplicantRecord = {
   stageId: string;
   stageName: string;
   notes: string | null;
+  cvKey: string | null;
+  cvSize: number | null;
   createdAt: Date;
 };
 
@@ -404,6 +417,8 @@ export interface ApplicantStore {
       email: string;
       stageId: string;
       notes: string | null;
+      cvKey: string | null;
+      cvSize: number | null;
     },
   ): Promise<ApplicantRecord>;
   updateStage(
@@ -416,6 +431,8 @@ export interface ApplicantStore {
     companyId: string,
     notes: string | null,
   ): Promise<ApplicantDetails>;
+  clearCv(id: string, companyId: string): Promise<void>;
+  listCvKeys(): Promise<string[]>;
 }
 
 export type AuditEntry = {

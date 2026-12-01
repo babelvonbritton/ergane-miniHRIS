@@ -10,6 +10,7 @@ import {
 } from "./actions";
 import type { PostingFormValues } from "@/lib/recruitment-validation";
 import { POSTING_STATUSES } from "@/lib/recruitment-validation";
+import DatePicker from "@/components/DatePicker";
 import Select from "@/components/Select";
 
 const inputClass =
@@ -163,6 +164,22 @@ export default function PostingForm({
           />
           <FieldError id="salaryMax-error" code={errors.salaryMax} />
         </div>
+      </div>
+      <div>
+        <label htmlFor="closesAt" className={labelClass}>
+          {t("fields.closesAt")}
+        </label>
+        <DatePicker
+          id="closesAt"
+          name="closesAt"
+          defaultValue={state.values.closesAt}
+          ariaInvalid={!!errors.closesAt}
+          describedBy={errors.closesAt ? "closesAt-error" : "closesAt-hint"}
+        />
+        <p id="closesAt-hint" className="mt-1 text-sm text-muted">
+          {t("fields.closesAtHint")}
+        </p>
+        <FieldError id="closesAt-error" code={errors.closesAt} />
       </div>
       <div>
         <label htmlFor="status" className={labelClass}>
