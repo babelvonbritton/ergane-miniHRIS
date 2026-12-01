@@ -305,3 +305,18 @@ Package name `ergane`, version `0.1.0`. Fresh project, no remote repo yet.
   with an explicit `Readonly<{ children: ReactNode }>` prop type.
   Proved by `rm -rf .next && npm run typecheck` (exit 0), then
   tests/lint/build green.
+
+## Privacy + Terms pages (2026-12-01, Rein)
+
+- Google OAuth consent screen needs public privacy policy and terms
+  links; they did not exist. Added public `/privacy` and `/terms`
+  routes (no locale prefix; content follows the `ergane-locale`
+  cookie, EN/ID), a shared `LegalPage` component (one `<main>`,
+  `<article>`, single h1, h2 sections), and the legal copy in
+  `src/lib/legal-content.ts` (typed, locale-keyed) instead of the
+  minified messages JSON, where long-form copy would be
+  unmaintainable. New `legal` namespace in messages JSON holds only
+  the link labels; the sign-in page now links to both pages. README
+  deploy checklist and the Vercel vars sheet carry the two URLs.
+  Verified: typecheck/tests/lint/build green; browser smoke 18/18
+  (EN + ID for both pages, login links, zero console errors).

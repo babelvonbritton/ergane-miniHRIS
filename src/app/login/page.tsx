@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import ErganeLockup from "@/components/ErganeLockup";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
@@ -6,6 +7,7 @@ import { signInWithGoogle } from "@/lib/actions";
 
 export default async function LoginPage() {
   const t = await getTranslations("login");
+  const tLegal = await getTranslations("legal");
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center gap-6 px-4 py-12 text-center">
       <div className="flex w-full flex-col items-start gap-3">
@@ -27,6 +29,14 @@ export default async function LoginPage() {
       <div className="flex items-center gap-2">
         <LanguageSwitcher />
         <ThemeToggle />
+      </div>
+      <div className="flex items-center gap-4 text-sm text-muted">
+        <Link href="/privacy" className="underline-offset-4 hover:underline">
+          {tLegal("privacy")}
+        </Link>
+        <Link href="/terms" className="underline-offset-4 hover:underline">
+          {tLegal("terms")}
+        </Link>
       </div>
     </main>
   );

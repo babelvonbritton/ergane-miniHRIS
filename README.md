@@ -114,7 +114,10 @@ Never commit `.env.local`. Production values live in Vercel env vars.
    `GOOGLE_CLIENT_SECRET`. Add the app origin as an authorized
    JavaScript origin and the callback URL
    `https://ergane.bvbritton.bond/api/auth/callback/google` as an
-   authorized redirect URI.
+   authorized redirect URI. Set the consent screen's privacy policy
+   link to `https://ergane.bvbritton.bond/privacy` and the terms of
+   service link to `https://ergane.bvbritton.bond/terms` (public
+   pages in this repo, in English and Indonesian).
 4. Create a Vercel project from the repo and set all env vars above.
 5. Create a free Upstash Redis database and set
    `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (login rate
