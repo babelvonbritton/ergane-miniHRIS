@@ -320,3 +320,17 @@ Package name `ergane`, version `0.1.0`. Fresh project, no remote repo yet.
   deploy checklist and the Vercel vars sheet carry the two URLs.
   Verified: typecheck/tests/lint/build green; browser smoke 18/18
   (EN + ID for both pages, login links, zero console errors).
+
+## Owner admin seed (2026-12-01, Rein)
+
+- The seed created no users, so nobody could sign in. It now
+  upserts `alzamakbar2510@gmail.com` as PLATFORM_ADMIN linked to the
+  demo company: the top role, with the company link so the dashboard
+  and company features work on sign-in (a platform admin with no
+  company would open to an empty dashboard). Idempotent by email.
+  The row is created when `npm run db:seed` runs against Neon
+  (checklist step 8); the seed could not be run from this VM (no
+  live database here), so the change is verified by typecheck
+  (tsconfig covers prisma/**) plus tests/lint/build, not by a seed
+  run. Note: `db:reset-demo` deletes users, so a reset wipes this
+  admin and the next seed restores it.
