@@ -262,3 +262,20 @@ Package name `ergane`, version `0.1.0`. Fresh project, no remote repo yet.
   1280px). Also removed the now-unused `login.tagline` key from
   messages/en.json and messages/id.json (tagline is baked into the
   image).
+
+## Login rate limiting (2026-12-01, Rein)
+
+- `src/lib/rate-limit.ts`: `RateLimiter` interface, Upstash adapter
+  (sliding window, 10 sign-in/callback attempts per 10 minutes per
+  IP, prefix `ergane:auth`), `AllowAllRateLimiter` fallback, and
+  `authRateLimitResponse` returning 429 + Retry-After when denied.
+- `src/proxy.ts`: the limiter guards `/api/auth/signin/*` and
+  `/api/auth/callback/*`; the matcher now also covers `/api/auth/*`
+  (session and other Auth.js routes pass through untouched). The
+  limiter only runs on those two paths, so normal pages pay nothing.
+- Fail open twice: no Upstash vars configured, or Redis unreachable,
+  and login works normally with nothing limited. Needs a free
+  Upstash Redis database + `UPSTASH_REDIS_REST_URL` /
+  `UPSTASH_REDIS_REST_TOKEN` in Vercel to activate.
+- Tests: 6 new in `tests/rate-limit.test.ts` (18 total). README env
+  table + deploy checklist updated; `.env.example` updated.

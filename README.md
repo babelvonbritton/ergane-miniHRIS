@@ -54,6 +54,13 @@ npm run dev
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
 | `NEXT_PUBLIC_APP_URL` | Public app URL, e.g. `https://ergane.bvbritton.bond` |
 | `NEXT_PUBLIC_CAREERS_URL` | Public careers URL, e.g. `https://ergane-careers.bvbritton.bond` |
+| `UPSTASH_REDIS_REST_URL` | Upstash Redis REST URL (login rate limiting) |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token |
+
+Login rate limiting (10 sign-in/callback attempts per 10 minutes per
+IP, sliding window) runs in `src/proxy.ts` via `src/lib/rate-limit.ts`.
+Without the Upstash vars it fails open: login works, nothing is
+limited.
 
 Never commit `.env.local`. Production values live in Vercel env vars.
 
@@ -107,8 +114,11 @@ Never commit `.env.local`. Production values live in Vercel env vars.
    `https://ergane.bvbritton.bond/api/auth/callback/google` as an
    authorized redirect URI.
 4. Create a Vercel project from the repo and set all env vars above.
-5. Add both custom domains with CNAMEs to `cname.vercel-dns.com`:
+5. Create a free Upstash Redis database and set
+   `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (login rate
+   limiting; optional, login works without it).
+6. Add both custom domains with CNAMEs to `cname.vercel-dns.com`:
    `ergane.bvbritton.bond` (app) and `ergane-careers.bvbritton.bond`
    (careers).
-6. Run migrations: `npx prisma migrate deploy`.
-7. Run the seed: `npm run db:seed`.
+7. Run migrations: `npx prisma migrate deploy`.
+8. Run the seed: `npm run db:seed`.
