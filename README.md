@@ -442,6 +442,13 @@ user's company, and every mutation writes an `AuditLog` row.
   `min-w-0` on the content column, so a wide table (e.g. the
   payroll run detail) scrolls inside its own card instead of
   pushing the page — and the sidebar — sideways on a tablet.
+- Dropdown labels truncate with an ellipsis when the label is
+  longer than the space the dropdown has (the selected value
+  never wraps to several lines or spills past the dropdown's
+  right edge); the open picker is at least as wide as the button
+  but grows to fit its longest option, because the checked
+  option is bold with a checkmark and is wider than the plain
+  label the button was sized for.
 
 ## Rendering notes
 

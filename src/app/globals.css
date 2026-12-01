@@ -196,6 +196,7 @@ button {
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  min-width: 0;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
@@ -203,6 +204,30 @@ button {
   color: var(--foreground);
   font-size: 1rem;
   cursor: pointer;
+}
+
+/* The selected value truncates with an ellipsis instead of
+   wrapping to several lines or spilling past the dropdown's
+   right edge when the label is longer than the space the
+   dropdown has (a long status, stage, department or employee
+   name in a narrow row). The full label is still readable in
+   the open picker. */
+.brand-select > button {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.brand-select selectedcontent {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .brand-select::picker-icon {
@@ -221,7 +246,13 @@ button {
   box-shadow: 0 12px 32px rgb(11 34 57 / 0.25);
   padding: 0.5rem;
   margin-top: 0.25rem;
-  width: anchor-size(width);
+  /* At least as wide as the button, but allowed to grow past it:
+     the checked option is bold with a checkmark, so it is wider
+     than the plain label the button was sized for, and a panel
+     pinned to the button width clips it at the right edge. The
+     cap keeps a very long label from running off the screen. */
+  min-width: anchor-size(width);
+  max-width: min(90vw, 24rem);
   opacity: 0;
   translate: 0 -4px;
   transition:
