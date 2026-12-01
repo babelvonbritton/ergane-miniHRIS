@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Inter, Playfair_Display } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
@@ -24,7 +25,9 @@ export const instant = false;
 
 const themeScript = `try{var m=document.querySelector('meta[name="color-scheme"]');if(!m){m=document.createElement("meta");m.name="color-scheme";document.head.appendChild(m)}m.content=localStorage.getItem("ergane-color-scheme")??"light dark"}catch(e){}`;
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   const locale = await getLocale();
   return (
     <html lang={locale} className={`${inter.variable} ${playfair.variable}`}>

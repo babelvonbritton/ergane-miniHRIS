@@ -294,3 +294,14 @@ Package name `ergane`, version `0.1.0`. Fresh project, no remote repo yet.
   package.json. Proved by `rm -rf node_modules src/generated &&
   npm ci` (exit 0, client regenerated, no DATABASE_URL set),
   then typecheck/tests/lint/build all green.
+
+## LayoutProps typecheck fix (2026-12-01, Rein)
+
+- `src/app/layout.tsx` typed the root layout props as
+  `LayoutProps<"/">`, a type Next.js only generates into `.next/`
+  during a build. CI runs typecheck before build on a fresh runner,
+  so it failed with `Cannot find name 'LayoutProps'` (exit 2);
+  local runs passed only because `.next/` already existed. Fixed
+  with an explicit `Readonly<{ children: ReactNode }>` prop type.
+  Proved by `rm -rf .next && npm run typecheck` (exit 0), then
+  tests/lint/build green.
