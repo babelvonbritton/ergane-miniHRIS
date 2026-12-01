@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { requireManageEmployees } from "@/lib/auth-helpers";
+import { assignableRoles } from "@/lib/access";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaCompanyRepository,
@@ -12,7 +13,7 @@ import { suggestEmployeeCode } from "@/lib/employee-validation";
 import EmployeeForm from "../EmployeeForm";
 
 export default async function Page() {
-  const { companyId } = await requireManageEmployees();
+  const { role, companyId } = await requireManageEmployees();
   const t = await getTranslations("employees");
   const client = createPrismaClient();
   const departments = new PrismaDepartmentRepository(client);
@@ -58,6 +59,7 @@ export default async function Page() {
             departmentId: "",
             positionId: "",
             joinDate: "",
+            role: "EMPLOYEE",
           }}
           departments={departmentRows.map((row) => ({
             id: row.id,
@@ -68,6 +70,7 @@ export default async function Page() {
             name: row.name,
             departmentId: row.departmentId,
           }))}
+          assignableRoles={assignableRoles(role)}
           cancelHref="/app/employees"
         />
       )}

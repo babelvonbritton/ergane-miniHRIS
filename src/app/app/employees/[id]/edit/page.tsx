@@ -47,6 +47,7 @@ export default async function Page({
           departmentId: record.department.id,
           positionId: record.position.id,
           joinDate: record.joinDate.toISOString().slice(0, 10),
+          role: "",
         }}
         departments={departmentRows.map((row) => ({
           id: row.id,
@@ -57,6 +58,7 @@ export default async function Page({
           name: row.name,
           departmentId: row.departmentId,
         }))}
+        assignableRoles={[]}
         cancelHref={`/app/employees/${record.id}`}
       />
     </div>

@@ -1,4 +1,9 @@
-import type { EmploymentStatus, LeaveStatus, PrismaClient } from "@/generated/client";
+import type {
+  EmploymentStatus,
+  LeaveStatus,
+  PrismaClient,
+  Role,
+} from "@/generated/client";
 import type {
   AttendanceInput,
   AttendanceRecord,
@@ -25,6 +30,7 @@ import type {
   LeaveTypeDetails,
   LeaveTypeRecord,
   LeaveTypeStore,
+  NewInvitation,
   NewUser,
   OfficeLocation,
   PositionRecord,
@@ -78,6 +84,13 @@ export class PrismaUserRepository implements UserLookup {
     });
     return created;
   }
+
+  async setRole(id: string, role: Role): Promise<void> {
+    await this.client.user.update({
+      where: { id },
+      data: { role },
+    });
+  }
 }
 
 export class PrismaInvitationRepository implements InvitationLookup {
@@ -93,6 +106,36 @@ export class PrismaInvitationRepository implements InvitationLookup {
         companyId: true,
         expiresAt: true,
       },
+    });
+  }
+
+  async create(input: NewInvitation): Promise<InvitationRecord> {
+    return this.client.invitation.create({
+      data: {
+        email: input.email,
+        companyId: input.companyId,
+        role: input.role,
+        token: input.token,
+        expiresAt: input.expiresAt,
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        companyId: true,
+        expiresAt: true,
+      },
+    });
+  }
+
+  async updateRole(
+    id: string,
+    role: Role,
+    expiresAt: Date,
+  ): Promise<void> {
+    await this.client.invitation.update({
+      where: { id },
+      data: { role, expiresAt },
     });
   }
 

@@ -1,11 +1,17 @@
 import { test, expect } from "vitest";
-import { acceptInvitation, type InvitationDeps } from "../src/lib/invitations";
-import type { UserRecord } from "../src/lib/repositories";
+import {
+  acceptInvitation,
+  grantInvitation,
+  type InvitationDeps,
+} from "../src/lib/invitations";
+import type { InvitationRecord, UserRecord } from "../src/lib/repositories";
 
 function makeDeps(overrides: Partial<InvitationDeps> = {}) {
   const created: UserRecord[] = [];
   const accepted: string[] = [];
   const linked: { id: string; userId: string }[] = [];
+  const granted: InvitationRecord[] = [];
+  const roleUpdates: { id: string; role: string }[] = [];
   const deps: InvitationDeps = {
     users: {
       findById: async () => null,
@@ -21,6 +27,7 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
         created.push(user);
         return user;
       },
+      setRole: async () => {},
     },
     invitations: {
       findValidByEmail: async () => ({
@@ -30,6 +37,20 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
         companyId: "c1",
         expiresAt: new Date("2030-01-01"),
       }),
+      create: async (input) => {
+        const invitation: InvitationRecord = {
+          id: "inv-new",
+          email: input.email,
+          role: input.role,
+          companyId: input.companyId,
+          expiresAt: input.expiresAt,
+        };
+        granted.push(invitation);
+        return invitation;
+      },
+      updateRole: async (id, role) => {
+        roleUpdates.push({ id, role });
+      },
       accept: async (id) => {
         accepted.push(id);
       },
@@ -42,7 +63,7 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
     },
     ...overrides,
   };
-  return { deps, created, accepted, linked };
+  return { deps, created, accepted, linked, granted, roleUpdates };
 }
 
 test("an existing user is returned without creating anything", async () => {
@@ -59,6 +80,9 @@ test("an existing user is returned without creating anything", async () => {
       findByEmail: async () => existing,
       create: async () => {
         throw new Error("must not create");
+      },
+      setRole: async () => {
+        throw new Error("must not set role");
       },
     },
   });
@@ -81,6 +105,12 @@ test("no invitation means no user is created", async () => {
   const { deps, created } = makeDeps({
     invitations: {
       findValidByEmail: async () => null,
+      create: async () => {
+        throw new Error("must not create");
+      },
+      updateRole: async () => {
+        throw new Error("must not update");
+      },
       accept: async () => {},
     },
   });
@@ -101,4 +131,62 @@ test("an invitation without a matching employee still creates the user", async (
   expect(user?.id).toBe("u1");
   expect(created).toHaveLength(1);
   expect(linked).toEqual([]);
+});
+
+test("granting a role with no invitation creates one that lasts 30 days", async () => {
+  const { deps, granted, roleUpdates } = makeDeps({
+    invitations: {
+      findValidByEmail: async () => null,
+      create: async (input) => {
+        const invitation: InvitationRecord = {
+          id: "inv-new",
+          email: input.email,
+          role: input.role,
+          companyId: input.companyId,
+          expiresAt: input.expiresAt,
+        };
+        granted.push(invitation);
+        return invitation;
+      },
+      updateRole: async (id, role) => {
+        roleUpdates.push({ id, role });
+      },
+      accept: async () => {},
+    },
+  });
+  const before = Date.now();
+  await grantInvitation(deps, {
+    email: "andi@contoh.id",
+    companyId: "c1",
+    role: "MANAGER",
+  });
+  expect(granted).toHaveLength(1);
+  expect(granted[0].role).toBe("MANAGER");
+  expect(granted[0].expiresAt.getTime() - before).toBeGreaterThan(
+    29 * 24 * 60 * 60 * 1000,
+  );
+  expect(roleUpdates).toEqual([]);
+});
+
+test("granting a role refreshes the same-company invitation instead of a second row", async () => {
+  const { deps, granted, roleUpdates } = makeDeps();
+  await grantInvitation(deps, {
+    email: "andi@contoh.id",
+    companyId: "c1",
+    role: "MANAGER",
+  });
+  expect(granted).toEqual([]);
+  expect(roleUpdates).toEqual([{ id: "inv1", role: "MANAGER" }]);
+});
+
+test("granting a role leaves another company's invitation alone", async () => {
+  const { deps, granted, roleUpdates } = makeDeps();
+  await grantInvitation(deps, {
+    email: "andi@contoh.id",
+    companyId: "c2",
+    role: "MANAGER",
+  });
+  expect(granted).toHaveLength(1);
+  expect(granted[0].companyId).toBe("c2");
+  expect(roleUpdates).toEqual([]);
 });

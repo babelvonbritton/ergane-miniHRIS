@@ -20,6 +20,9 @@ function fakeUsers(records: UserRecord[]): UserLookup {
     create: async () => {
       throw new Error("fake users cannot create");
     },
+    setRole: async () => {
+      throw new Error("fake users cannot set role");
+    },
   };
 }
 
@@ -29,6 +32,12 @@ function fakeInvitations(records: InvitationRecord[]): InvitationLookup {
       records.find(
         (record) => record.email === email && record.expiresAt > new Date(),
       ) ?? null,
+    create: async () => {
+      throw new Error("fake invitations cannot create");
+    },
+    updateRole: async () => {
+      throw new Error("fake invitations cannot update");
+    },
     accept: async () => {},
   };
 }

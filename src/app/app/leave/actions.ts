@@ -103,6 +103,10 @@ export async function requestLeave(
   if (!leaveType) {
     return { ok: false, errors: { leaveTypeId: "notFound" }, values };
   }
+  const limitErrors = validateLeaveForm(values, leaveType.defaultDays);
+  if (limitErrors.endDate) {
+    return { ok: false, errors: { endDate: limitErrors.endDate }, values };
+  }
   const created = await leave.create(companyId, {
     employeeId,
     leaveTypeId: values.leaveTypeId,

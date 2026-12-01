@@ -15,8 +15,34 @@ export function isCLevel(role: Role): boolean {
   return role === "C_LEVEL";
 }
 
-export function canChangeRoles(role: Role): boolean {
-  return role === "C_LEVEL";
+// Who may assign which roles, on the employee creation form and
+// anywhere else a role is granted. The hierarchy cannot be
+// reversed: a role may only assign roles below its own.
+// HR assigns Manager and Employee; a Director also assigns HR;
+// C-Level assigns every role, including Director.
+export function assignableRoles(role: Role): Role[] {
+  if (role === "C_LEVEL")
+    return ["C_LEVEL", "DIRECTOR", "HR", "MANAGER", "EMPLOYEE"];
+  if (role === "DIRECTOR") return ["HR", "MANAGER", "EMPLOYEE"];
+  if (role === "HR") return ["MANAGER", "EMPLOYEE"];
+  return [];
+}
+
+export function canAssignRole(assigner: Role, target: Role): boolean {
+  return assignableRoles(assigner).includes(target);
+}
+
+// Changing an existing user's role touches both ends: the role
+// they have now and the role they would get. Both must be roles
+// the assigner may assign, so only C-Level can change a
+// Director's role, in either direction.
+export function canChangeUserRole(
+  assigner: Role,
+  current: Role,
+  target: Role,
+): boolean {
+  const allowed = assignableRoles(assigner);
+  return allowed.includes(current) && allowed.includes(target);
 }
 
 // The same three roles manage attendance: HR records it, Directors

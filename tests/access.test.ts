@@ -1,6 +1,8 @@
 import { test, expect } from "vitest";
 import {
-  canChangeRoles,
+  assignableRoles,
+  canAssignRole,
+  canChangeUserRole,
   canDecideLeave,
   canManageAttendance,
   canManageEmployees,
@@ -40,10 +42,40 @@ test("only C-Level is C-Level", () => {
   expect(isCLevel("HR")).toBe(false);
 });
 
-test("only C-Level may change roles", () => {
-  expect(canChangeRoles("C_LEVEL")).toBe(true);
-  expect(canChangeRoles("DIRECTOR")).toBe(false);
-  expect(canChangeRoles("HR")).toBe(false);
-  expect(canChangeRoles("MANAGER")).toBe(false);
-  expect(canChangeRoles("EMPLOYEE")).toBe(false);
+test("role assignment follows the hierarchy and cannot be reversed", () => {
+  expect(assignableRoles("C_LEVEL")).toEqual([
+    "C_LEVEL",
+    "DIRECTOR",
+    "HR",
+    "MANAGER",
+    "EMPLOYEE",
+  ]);
+  expect(assignableRoles("DIRECTOR")).toEqual([
+    "HR",
+    "MANAGER",
+    "EMPLOYEE",
+  ]);
+  expect(assignableRoles("HR")).toEqual(["MANAGER", "EMPLOYEE"]);
+  expect(assignableRoles("MANAGER")).toEqual([]);
+  expect(assignableRoles("EMPLOYEE")).toEqual([]);
+
+  expect(canAssignRole("HR", "MANAGER")).toBe(true);
+  expect(canAssignRole("HR", "EMPLOYEE")).toBe(true);
+  expect(canAssignRole("HR", "HR")).toBe(false);
+  expect(canAssignRole("HR", "DIRECTOR")).toBe(false);
+  expect(canAssignRole("DIRECTOR", "HR")).toBe(true);
+  expect(canAssignRole("DIRECTOR", "DIRECTOR")).toBe(false);
+  expect(canAssignRole("DIRECTOR", "C_LEVEL")).toBe(false);
+  expect(canAssignRole("C_LEVEL", "DIRECTOR")).toBe(true);
+});
+
+test("changing a user's role touches both ends of the hierarchy", () => {
+  // Only C-Level may change a Director's role, in either direction.
+  expect(canChangeUserRole("C_LEVEL", "DIRECTOR", "MANAGER")).toBe(true);
+  expect(canChangeUserRole("C_LEVEL", "MANAGER", "DIRECTOR")).toBe(true);
+  expect(canChangeUserRole("DIRECTOR", "DIRECTOR", "MANAGER")).toBe(false);
+  expect(canChangeUserRole("DIRECTOR", "MANAGER", "DIRECTOR")).toBe(false);
+  expect(canChangeUserRole("HR", "MANAGER", "EMPLOYEE")).toBe(true);
+  expect(canChangeUserRole("HR", "MANAGER", "HR")).toBe(false);
+  expect(canChangeUserRole("HR", "HR", "EMPLOYEE")).toBe(false);
 });

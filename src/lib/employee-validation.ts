@@ -1,6 +1,15 @@
 // Pure validation for the employee, department and position forms.
 // Errors are codes ("required", "invalid", "tooLong"); the form
 // translates them, so this module stays free of any locale.
+import type { Role } from "@/generated/client";
+
+export const ROLES: Role[] = [
+  "C_LEVEL",
+  "DIRECTOR",
+  "HR",
+  "MANAGER",
+  "EMPLOYEE",
+];
 
 export type EmployeeFormValues = {
   fullName: string;
@@ -8,6 +17,10 @@ export type EmployeeFormValues = {
   departmentId: string;
   positionId: string;
   joinDate: string;
+  // The role granted on creation ("": no access). The action checks
+  // whether the creator may assign it; the form only checks the
+  // value is a known role.
+  role: string;
 };
 
 export type EmployeeFormErrors = Partial<
@@ -32,6 +45,8 @@ export function validateEmployeeForm(
   if (!values.joinDate) errors.joinDate = "required";
   else if (Number.isNaN(Date.parse(values.joinDate)))
     errors.joinDate = "invalid";
+  if (values.role && !ROLES.includes(values.role as Role))
+    errors.role = "invalid";
   return errors;
 }
 

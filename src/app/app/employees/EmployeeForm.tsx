@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
+import type { Role } from "@/generated/client";
 import {
   createEmployee,
   updateEmployee,
@@ -27,6 +28,14 @@ function FieldError({ id, code }: { id: string; code?: string }) {
   );
 }
 
+const ROLE_KEYS: Record<Role, string> = {
+  C_LEVEL: "cLevel",
+  DIRECTOR: "director",
+  HR: "hr",
+  MANAGER: "manager",
+  EMPLOYEE: "employee",
+};
+
 export default function EmployeeForm({
   mode,
   employeeId,
@@ -34,6 +43,7 @@ export default function EmployeeForm({
   initialValues,
   departments,
   positions,
+  assignableRoles,
   cancelHref,
 }: {
   mode: "create" | "edit";
@@ -42,9 +52,11 @@ export default function EmployeeForm({
   initialValues: EmployeeFormValues;
   departments: { id: string; name: string }[];
   positions: { id: string; name: string; departmentId: string | null }[];
+  assignableRoles: Role[];
   cancelHref: string;
 }) {
   const t = useTranslations("employees");
+  const rolesT = useTranslations("roles");
   const action =
     mode === "create"
       ? createEmployee
@@ -178,6 +190,28 @@ export default function EmployeeForm({
         />
         <FieldError id="joinDate-error" code={errors.joinDate} />
       </div>
+      {mode === "create" && (
+        <div>
+          <label htmlFor="role" className={labelClass}>
+            {t("fields.role")}
+          </label>
+          <Select
+            id="role"
+            name="role"
+            defaultValue={state.values.role}
+            aria-invalid={!!errors.role}
+            aria-describedby={errors.role ? "role-error" : undefined}
+          >
+            <option value="">{t("fields.roleNoAccess")}</option>
+            {assignableRoles.map((role) => (
+              <option key={role} value={role}>
+                {rolesT(ROLE_KEYS[role])}
+              </option>
+            ))}
+          </Select>
+          <FieldError id="role-error" code={errors.role} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"

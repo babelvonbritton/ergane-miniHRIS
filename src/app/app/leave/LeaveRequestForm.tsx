@@ -4,18 +4,25 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 import DatePicker from "@/components/DatePicker";
 import Select from "@/components/Select";
+import { leaveDays, parseUtcDate } from "@/lib/leave";
 import {
   requestLeave,
   type LeaveFormState,
   type LeaveFormValues,
 } from "./actions";
 
-function FieldError({ code }: { code: string | undefined }) {
+function FieldError({
+  code,
+  params,
+}: {
+  code: string | undefined;
+  params?: Record<string, number>;
+}) {
   const t = useTranslations("leave");
   if (!code) return null;
   return (
     <p role="alert" className="text-sm text-danger">
-      {t(`errors.${code}`)}
+      {t(`errors.${code}`, params)}
     </p>
   );
 }
@@ -40,6 +47,12 @@ export default function LeaveRequestForm({
     FormData
   >(requestLeave, { ok: false, errors: {}, values: initialValues });
   const values = state.values;
+  // The range error names the limit and the requested length, so
+  // the message is computed here from the selected type and dates.
+  const selectedType = types.find((type) => type.id === values.leaveTypeId);
+  const start = parseUtcDate(values.startDate);
+  const end = parseUtcDate(values.endDate);
+  const requestedDays = start && end ? leaveDays(start, end) : 0;
 
   return (
     <form action={formAction} className="mt-6 flex max-w-xl flex-col gap-4">
@@ -123,7 +136,13 @@ export default function LeaveRequestForm({
             describedBy={state.errors.endDate ? "endDate-error" : undefined}
           />
           <span id="endDate-error">
-            <FieldError code={state.errors.endDate} />
+            <FieldError
+              code={state.errors.endDate}
+              params={{
+                max: selectedType?.defaultDays ?? 0,
+                count: requestedDays,
+              }}
+            />
           </span>
         </div>
       </div>

@@ -25,6 +25,7 @@ export interface UserLookup {
   findById(id: string): Promise<{ id: string; name: string | null; email: string } | null>;
   findByEmail(email: string): Promise<UserRecord | null>;
   create(input: NewUser): Promise<UserRecord>;
+  setRole(id: string, role: Role): Promise<void>;
 }
 
 export type InvitationRecord = {
@@ -35,8 +36,18 @@ export type InvitationRecord = {
   expiresAt: Date;
 };
 
+export type NewInvitation = {
+  email: string;
+  companyId: string;
+  role: Role;
+  token: string;
+  expiresAt: Date;
+};
+
 export interface InvitationLookup {
   findValidByEmail(email: string): Promise<InvitationRecord | null>;
+  create(input: NewInvitation): Promise<InvitationRecord>;
+  updateRole(id: string, role: Role, expiresAt: Date): Promise<void>;
   accept(id: string): Promise<void>;
 }
 

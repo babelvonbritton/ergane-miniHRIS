@@ -2,16 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import type { EmploymentStatus } from "@/generated/client";
+import type { EmploymentStatus, Role } from "@/generated/client";
 import { Prisma } from "@/generated/client";
 import { requireManageEmployees } from "@/lib/auth-helpers";
+import { canAssignRole, canChangeUserRole } from "@/lib/access";
+import { grantInvitation } from "@/lib/invitations";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
   PrismaCompanyRepository,
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
+  PrismaInvitationRepository,
   PrismaPositionRepository,
+  PrismaUserRepository,
 } from "@/lib/prisma-repositories";
 import { RecordNotFoundError } from "@/lib/repositories";
 import {
@@ -35,6 +39,8 @@ function stores() {
     departments: new PrismaDepartmentRepository(client),
     positions: new PrismaPositionRepository(client),
     companies: new PrismaCompanyRepository(client),
+    users: new PrismaUserRepository(client),
+    invitations: new PrismaInvitationRepository(client),
     audit: new PrismaAuditLogRepository(client),
   };
 }
@@ -51,6 +57,7 @@ function readEmployeeValues(formData: FormData): EmployeeFormValues {
     departmentId: text(formData, "departmentId"),
     positionId: text(formData, "positionId"),
     joinDate: text(formData, "joinDate"),
+    role: text(formData, "role"),
   };
 }
 
@@ -87,11 +94,12 @@ export async function createEmployee(
   prevState: EmployeeFormState,
   formData: FormData,
 ): Promise<EmployeeFormState> {
-  const { userId, companyId } = await requireManageEmployees();
+  const { userId, role, companyId } = await requireManageEmployees();
   const values = readEmployeeValues(formData);
   const errors = validateEmployeeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
-  const { employees, departments, positions, companies, audit } = stores();
+  const { employees, departments, positions, companies, users, invitations, audit } =
+    stores();
   const department = await departments.findById(
     values.departmentId,
     companyId,
@@ -113,6 +121,27 @@ export async function createEmployee(
       errors: { email: "duplicateEmail" },
       values,
     };
+  }
+  // The role is granted with the employee record, so a new employee
+  // can sign in with it right away. The hierarchy cannot be
+  // reversed: the creator may only assign roles below their own.
+  // If the person already has an account in this company, the role
+  // changes that account instead; an account in another company is
+  // left alone (the invitation could never move them).
+  const targetRole: Role | null = values.role ? (values.role as Role) : null;
+  if (targetRole && !canAssignRole(role, targetRole)) {
+    return { ok: false, errors: { role: "notAllowed" }, values };
+  }
+  const existingUser = targetRole
+    ? await users.findByEmail(values.email.trim())
+    : null;
+  if (
+    existingUser &&
+    existingUser.companyId === companyId &&
+    targetRole &&
+    !canChangeUserRole(role, existingUser.role, targetRole)
+  ) {
+    return { ok: false, errors: { role: "notAllowed" }, values };
   }
   // The code is assigned here, never taken from the form: the prefix
   // is a company setting, and the number is the next free one. If
@@ -144,13 +173,23 @@ export async function createEmployee(
   if (!created) {
     return { ok: false, errors: { form: "unknown" }, values };
   }
+  if (targetRole) {
+    if (existingUser && existingUser.companyId === companyId) {
+      await users.setRole(existingUser.id, targetRole);
+    } else if (!existingUser) {
+      await grantInvitation(
+        { invitations },
+        { email: values.email.trim(), companyId, role: targetRole },
+      );
+    }
+  }
   await audit.write({
     actorId: userId,
     companyId,
     action: "employee.create",
     entity: "Employee",
     entityId: created.id,
-    after: auditEmployee(created),
+    after: { ...auditEmployee(created), role: targetRole },
   });
   redirect(`/app/employees/${created.id}`);
 }

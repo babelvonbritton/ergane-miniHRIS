@@ -105,7 +105,12 @@ user's company, and every mutation writes an `AuditLog` row.
   (Active / On leave / Resigned).
 - New (`/app/employees/new`): the code is assigned by the server as
   the next number under the company's prefix (see below); email must
-  be unique per company.
+  be unique per company. The form also assigns a sign-in role
+  (default Employee, or no access): creating the employee grants an
+  invitation carrying that role, so the person can sign in with it
+  right away. If they already have an account in this company, the
+  role changes that account instead; an account in another company
+  is left alone.
 - Organization (`/app/employees/organization`): departments and
   positions. Rename any time; delete only while nothing uses them.
 - No employee record is ever deleted: leaving is a status change, so
@@ -127,19 +132,31 @@ user's company, and every mutation writes an `AuditLog` row.
 
 - An employee record's email alone grants nothing. Access needs a
   User row or a valid invitation carrying a role and a company.
-  Invitations are created in Settings (user management); the first
-  sign-in of an invited person creates their User row from the
-  invitation, marks it accepted, and links the matching employee
-  record by email, so the EMPLOYEE role sees its own record.
+  Invitations are granted on the employee creation form (a role
+  assigned there creates an invitation, valid 30 days) or in
+  Settings (user management); the first sign-in of an invited
+  person creates their User row from the invitation, marks it
+  accepted, and links the matching employee record by email, so the
+  EMPLOYEE role sees its own record. Employees created before the
+  role field existed have no invitation and still land on
+  `/not-registered` until one is granted for them.
 - Without a User row or a valid invitation, Google sign-in is
   refused and the visitor lands on `/not-registered`.
 - The signed-in user's role is shown as a badge next to their email
-  in the app header.
+  in the app header. The email itself is masked (first two
+  characters of the local part, then the full domain).
 
 ## Roles
 
+- Assigning a role follows the hierarchy and cannot be reversed:
+  HR assigns Manager and Employee; a Director also assigns HR;
+  C-Level assigns every role, including Director. Changing an
+  existing user's role touches both ends: the role they have now
+  and the role they would get must both be roles the assigner may
+  assign, so only C-Level can change a Director's role, in either
+  direction.
 - **C-Level**: runs the whole system and is the only role that may
-  change another user's role, including a Director's.
+  assign a Director role, or change a Director's role.
 - **Director**: powerful inside their own company only. Every read
   and write is scoped to the Director's company, so another
   company's data — including its settings — is never visible.
@@ -196,8 +213,9 @@ user's company, and every mutation writes an `AuditLog` row.
   convention as joinDate and the attendance module's UTC wall
   times, until the company timezone setting lands in Settings.
 - Leave balances are not tracked yet: a type's defaultDays is the
-  type's default yearly entitlement, shown on the types page, and
-  no per-employee remaining balance is computed. Who decided a
+  most days one request may span (Izin Keperluan Pribadi allows at
+  most 3), and a longer request is refused before it is created.
+  No per-employee remaining balance is computed. Who decided a
   request is stored on the record itself (approvedById holds the
   decider, approve or reject) with updatedAt as the decision time.
 

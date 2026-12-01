@@ -37,6 +37,17 @@ test("a complete request validates", () => {
   expect(validateLeaveForm(validRequest)).toEqual({});
 });
 
+test("a request longer than the type's limit is refused", () => {
+  // Izin Keperluan Pribadi allows at most 3 days; 5 days is too long.
+  expect(validateLeaveForm(validRequest, 3)).toEqual({});
+  expect(
+    validateLeaveForm({ ...validRequest, endDate: "2026-12-05" }, 3),
+  ).toEqual({ endDate: "exceedsMaxDays" });
+  expect(
+    validateLeaveForm({ ...validRequest, endDate: "2026-12-05" }),
+  ).toEqual({});
+});
+
 test("type and dates are required", () => {
   expect(
     validateLeaveForm({
