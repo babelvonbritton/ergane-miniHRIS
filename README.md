@@ -449,6 +449,20 @@ user's company, and every mutation writes an `AuditLog` row.
   but grows to fit its longest option, because the checked
   option is bold with a checkmark and is wider than the plain
   label the button was sized for.
+- On the careers subdomain, static files are never rewritten under
+  `/careers`: the proxy skips `/images/` and any path with a file
+  extension, and the matcher excludes `images`, so the logo (and
+  the image optimizer's source for it) loads there exactly as on
+  the main domain.
+- The theme toggle always shows one option, even before the theme
+  script sets `data-theme`: the default light theme shows "switch
+  to dark", and dark shows "switch to light". Nothing hides both
+  at once, so the button can never render empty.
+- Form fields that keep local state (salary allowance rows, the
+  date and time pickers, the recruitment stage select) follow the
+  values the server hands back after a save, so a saved field
+  shows its saved value at once instead of looking blank until
+  the next refresh.
 
 ## Rendering notes
 

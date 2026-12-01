@@ -93,9 +93,15 @@ button {
   outline-offset: 2px;
 }
 
-.theme-toggle .theme-option-dark,
+/* One option is always visible, even before the theme script sets
+   data-theme: the default is the light theme, so "switch to dark"
+   shows. Hiding both by default left an empty button. */
 .theme-toggle .theme-option-light {
   display: none;
+}
+
+.theme-toggle .theme-option-dark {
+  display: inline-flex;
 }
 
 .ergane-lockup-dark {
@@ -110,8 +116,8 @@ button {
   display: unset;
 }
 
-:root[data-theme="light"] .theme-toggle .theme-option-dark {
-  display: inline-flex;
+:root[data-theme="dark"] .theme-toggle .theme-option-dark {
+  display: none;
 }
 
 :root[data-theme="dark"] .theme-toggle .theme-option-light {

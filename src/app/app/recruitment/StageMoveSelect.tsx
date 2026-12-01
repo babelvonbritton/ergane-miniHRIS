@@ -18,6 +18,13 @@ export default function StageMoveSelect({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | undefined>();
   const [value, setValue] = useState(currentStageId);
+  // The current stage can change after a move, when the server hands
+  // back fresh values: follow it instead of keeping the first one.
+  const [prevStageId, setPrevStageId] = useState(currentStageId);
+  if (currentStageId !== prevStageId) {
+    setPrevStageId(currentStageId);
+    setValue(currentStageId);
+  }
   return (
     <div className="flex flex-col gap-1">
       <Select

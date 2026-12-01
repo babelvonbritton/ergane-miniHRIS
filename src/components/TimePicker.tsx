@@ -36,6 +36,13 @@ export default function TimePicker({
   const panelId = useId();
   const popoverRef = useRef<HTMLDivElement>(null);
   const [value, setValue] = useState(defaultValue);
+  // The default value can change after a save, when the server hands
+  // back fresh values: follow it instead of keeping the first one.
+  const [prevDefaultValue, setPrevDefaultValue] = useState(defaultValue);
+  if (defaultValue !== prevDefaultValue) {
+    setPrevDefaultValue(defaultValue);
+    setValue(defaultValue);
+  }
   const parsed = parseTime(value);
   const hour = parsed?.h ?? "08";
   const minute = parsed?.m ?? "00";

@@ -40,6 +40,20 @@ export default function SalaryForm({
     SalaryFormState,
     FormData
   >(save, { ok: false, errors: {}, values: initialValues });
+  // The allowance rows are local editing state, so they do not follow
+  // the saved values on their own: after a save, show what the server
+  // accepted instead of the stale rows.
+  const [prevAllowances, setPrevAllowances] = useState(
+    state.values.allowances,
+  );
+  if (state.values.allowances !== prevAllowances) {
+    setPrevAllowances(state.values.allowances);
+    setRows(
+      state.values.allowances.length > 0
+        ? state.values.allowances
+        : [{ name: "", amount: "" }],
+    );
+  }
   const values = state.values;
   return (
     <form action={formAction} className="mt-6 flex max-w-xl flex-col gap-4">
@@ -89,7 +103,16 @@ export default function SalaryForm({
               <input
                 id={`allowanceName_${index}`}
                 name={`allowanceName_${index}`}
-                defaultValue={row.name}
+                value={row.name}
+                onChange={(event) =>
+                  setRows(
+                    rows.map((candidate, candidateIndex) =>
+                      candidateIndex === index
+                        ? { ...candidate, name: event.target.value }
+                        : candidate,
+                    ),
+                  )
+                }
                 aria-invalid={Boolean(state.errors.allowances)}
                 className={inputClass}
               />
@@ -105,7 +128,16 @@ export default function SalaryForm({
                 id={`allowanceAmount_${index}`}
                 name={`allowanceAmount_${index}`}
                 inputMode="numeric"
-                defaultValue={row.amount}
+                value={row.amount}
+                onChange={(event) =>
+                  setRows(
+                    rows.map((candidate, candidateIndex) =>
+                      candidateIndex === index
+                        ? { ...candidate, amount: event.target.value }
+                        : candidate,
+                    ),
+                  )
+                }
                 aria-invalid={Boolean(state.errors.allowances)}
                 className={inputClass}
               />

@@ -42,6 +42,18 @@ export default function DatePicker({
   const [viewMonth, setViewMonth] = useState(
     (parsed?.m ?? today.getUTCMonth() + 1) - 1,
   );
+  // The default value can change after a save, when the server hands
+  // back fresh values: follow it instead of keeping the first one.
+  const [prevDefaultValue, setPrevDefaultValue] = useState(defaultValue);
+  if (defaultValue !== prevDefaultValue) {
+    setPrevDefaultValue(defaultValue);
+    setValue(defaultValue);
+    const next = parseDate(defaultValue);
+    if (next) {
+      setViewYear(next.y);
+      setViewMonth(next.m - 1);
+    }
+  }
 
   const firstDay =
     (
