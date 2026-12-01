@@ -40,7 +40,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     }),
   ],
-  session: { strategy: "jwt" },
+  // Sessions last 7 days of inactivity; refreshed when used after 24h.
+  session: {
+    strategy: "jwt",
+    maxAge: 7 * 24 * 60 * 60,
+    updateAge: 24 * 60 * 60,
+  },
   pages: { signIn: "/login", error: "/not-registered" },
   callbacks: {
     async signIn({ user, profile }) {

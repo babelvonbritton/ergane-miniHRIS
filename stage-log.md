@@ -279,3 +279,9 @@ Package name `ergane`, version `0.1.0`. Fresh project, no remote repo yet.
   `UPSTASH_REDIS_REST_TOKEN` in Vercel to activate.
 - Tests: 6 new in `tests/rate-limit.test.ts` (18 total). README env
   table + deploy checklist updated; `.env.example` updated.
+
+## Session shortened to 7 days (2026-12-01, Rein)
+
+- `src/auth.ts`: session `maxAge` 7 days, `updateAge` 24h (was the
+  Auth.js 30-day default). Active users stay signed in; idle for 7
+  days returns to login. README rendering notes updated.

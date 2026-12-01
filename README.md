@@ -100,6 +100,8 @@ Never commit `.env.local`. Production values live in Vercel env vars.
   unauthenticated `/app/*` requests to `/login`. The app layout also
   enforces the session with `requireSession()`; Proxy is an
   optimistic check only.
+- Sessions are JWTs lasting 7 days of inactivity, refreshed when
+  used after 24h; an expired session redirects to `/login`.
 - The theme toggle follows the system preference by default and pins
   an explicit scheme in `localStorage` (`ergane-color-scheme`).
 
