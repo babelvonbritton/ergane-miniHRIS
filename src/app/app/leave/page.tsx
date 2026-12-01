@@ -68,7 +68,6 @@ export default async function Page({
           </Link>
         </div>
       </div>
-      <p className="mt-1 text-sm text-muted">{t("datesUtc")}</p>
 
       {canDecide && (
         <form

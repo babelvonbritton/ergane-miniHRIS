@@ -6,6 +6,7 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import RoleBadge from "@/components/RoleBadge";
 import ThemeToggle from "@/components/ThemeToggle";
 import { signOutAction } from "@/lib/actions";
+import { canManageEmployees, canViewRecruitment } from "@/lib/access";
 import { requireSession } from "@/lib/auth-helpers";
 import { maskEmail } from "@/lib/mask-email";
 import { createPrismaClient } from "@/lib/prisma";
@@ -26,6 +27,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         companyId,
       )
     : null;
+  // The sidebar only shows what this role may open. Showing a
+  // link the page then refuses just flashes the user back to the
+  // dashboard, so the two gated areas are left out here instead.
   const links = [
     { href: "/app", label: tNav("dashboard"), icon: "dashboard" as const },
     {
@@ -44,16 +48,24 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       label: tNav("payroll"),
       icon: "payroll" as const,
     },
-    {
-      href: "/app/recruitment",
-      label: tNav("recruitment"),
-      icon: "recruitment" as const,
-    },
-    {
-      href: "/app/settings",
-      label: tNav("settings"),
-      icon: "settings" as const,
-    },
+    ...(canViewRecruitment(session.user.role)
+      ? [
+          {
+            href: "/app/recruitment",
+            label: tNav("recruitment"),
+            icon: "recruitment" as const,
+          },
+        ]
+      : []),
+    ...(canManageEmployees(session.user.role)
+      ? [
+          {
+            href: "/app/settings",
+            label: tNav("settings"),
+            icon: "settings" as const,
+          },
+        ]
+      : []),
   ];
   return (
     <AppShell

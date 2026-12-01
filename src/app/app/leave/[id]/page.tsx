@@ -138,7 +138,6 @@ export default async function Page({
             </div>
           )}
         </dl>
-        <p className="mt-4 text-sm text-muted">{t("datesUtcLeave")}</p>
       </div>
 
       {record.status === "PENDING" && (

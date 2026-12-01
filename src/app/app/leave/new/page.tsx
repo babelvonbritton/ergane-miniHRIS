@@ -33,7 +33,6 @@ export default async function Page() {
           {t("back")}
         </Link>
       </div>
-      <p className="mt-1 text-sm text-muted">{t("datesUtc")}</p>
 
       {!own && !canRecordForOthers ? (
         <p className="mt-6 text-muted">{t("noRecord")}</p>
