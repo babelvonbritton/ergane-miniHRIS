@@ -27,7 +27,10 @@ export default async function Page({
   const params = await searchParams;
   const t = await getTranslations("employees");
   const locale = await getLocale();
-  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const dateFormat = new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const departments = new PrismaDepartmentRepository(client);

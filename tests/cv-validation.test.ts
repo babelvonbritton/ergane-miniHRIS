@@ -39,3 +39,19 @@ test("the closing date is the last open day, stored as its end in UTC", () => {
   expect(closesAtToValue(date)).toBe("2026-12-31");
   expect(closesAtToValue(null)).toBe("");
 });
+
+test("the closing date ends at the end of the day in the zone", () => {
+  expect(
+    closesAtToDate("2026-12-15", "Asia/Jakarta")?.toISOString(),
+  ).toBe("2026-12-15T16:59:59.999Z");
+  expect(closesAtToDate("2026-02-30", "Asia/Jakarta")).toBeNull();
+});
+
+test("the closing date follows daylight saving", () => {
+  expect(
+    closesAtToDate("2026-07-15", "America/New_York")?.toISOString(),
+  ).toBe("2026-07-16T03:59:59.999Z");
+  expect(
+    closesAtToDate("2026-01-15", "America/New_York")?.toISOString(),
+  ).toBe("2026-01-16T04:59:59.999Z");
+});

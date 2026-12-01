@@ -86,7 +86,7 @@ function readPostingValues(formData: FormData): PostingFormValues {
   };
 }
 
-function toPostingInput(values: PostingFormValues) {
+function toPostingInput(values: PostingFormValues, timeZone: string) {
   return {
     title: values.title.trim(),
     description: values.description.trim(),
@@ -95,7 +95,7 @@ function toPostingInput(values: PostingFormValues) {
     salaryMin: toNullableInt(values.salaryMin),
     salaryMax: toNullableInt(values.salaryMax),
     closesAt: values.closesAt.trim()
-      ? closesAtToDate(values.closesAt)
+      ? closesAtToDate(values.closesAt, timeZone)
       : null,
     status: values.status as PostingStatus,
   };
@@ -115,8 +115,13 @@ export async function createPosting(
   const values = readPostingValues(formData);
   const errors = validatePostingForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
-  const { postings, audit } = stores();
-  const created = await postings.create(companyId, toPostingInput(values));
+  const { postings, companies, audit } = stores();
+  const timezone =
+    (await companies.findTimezone(companyId)) ?? "UTC";
+  const created = await postings.create(
+    companyId,
+    toPostingInput(values, timezone),
+  );
   await audit.write({
     actorId: userId,
     companyId,
@@ -137,12 +142,18 @@ export async function updatePosting(
   const values = readPostingValues(formData);
   const errors = validatePostingForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
-  const { postings, audit } = stores();
+  const { postings, companies, audit } = stores();
   const before = await postings.findById(id, companyId);
   if (!before) {
     return { ok: false, errors: { form: "notFound" }, values };
   }
-  const updated = await postings.update(id, companyId, toPostingInput(values));
+  const timezone =
+    (await companies.findTimezone(companyId)) ?? "UTC";
+  const updated = await postings.update(
+    id,
+    companyId,
+    toPostingInput(values, timezone),
+  );
   await audit.write({
     actorId: userId,
     companyId,

@@ -51,6 +51,7 @@ export default async function Page() {
           inTime: "",
           outTime: "",
         }}
+        today={toDateInput(new Date(), zone)}
       />
     </main>
   );

@@ -1,8 +1,10 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
+import { toDateInput } from "@/lib/attendance";
 import { requireManagePayroll } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
+  PrismaCompanyRepository,
   PrismaEmployeeRepository,
   PrismaSalaryRepository,
 } from "@/lib/prisma-repositories";
@@ -28,8 +30,12 @@ export default async function Page() {
     value: String(index + 1).padStart(2, "0"),
     label: monthFormat.format(new Date(Date.UTC(2026, index, 1))),
   }));
-  const now = new Date();
-  const currentYear = now.getUTCFullYear();
+  const timezone =
+    (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
+    "UTC";
+  const [currentYear, currentMonth] = toDateInput(new Date(), timezone)
+    .split("-")
+    .map(Number);
   const years = [currentYear - 1, currentYear, currentYear + 1].map(String);
   return (
     <div>
@@ -49,7 +55,7 @@ export default async function Page() {
         withoutSalary={active.filter((employee) => !withSalary.has(employee.id)).length}
         initialValues={{
           year: String(currentYear),
-          month: String(now.getUTCMonth() + 1).padStart(2, "0"),
+          month: String(currentMonth).padStart(2, "0"),
         }}
       />
     </div>

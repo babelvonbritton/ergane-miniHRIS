@@ -29,12 +29,14 @@ export default function AttendanceForm({
   employees,
   employeeName,
   initialValues,
+  today,
 }: {
   mode: "record" | "update";
   recordId?: string;
   employees?: { id: string; fullName: string; employeeCode: string }[];
   employeeName?: string;
   initialValues: AttendanceFormValues;
+  today?: string;
 }) {
   const t = useTranslations("attendance");
   const action =
@@ -89,6 +91,7 @@ export default function AttendanceForm({
           id="date"
           name="date"
           defaultValue={values.date}
+          today={today}
           ariaInvalid={state.errors.date ? true : undefined}
           describedBy={state.errors.date ? "date-error" : undefined}
         />

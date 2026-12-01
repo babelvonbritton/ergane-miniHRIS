@@ -20,12 +20,17 @@ function toValue(y: number, m: number, d: number): string {
 export default function DatePicker({
   name,
   defaultValue = "",
+  today,
   id,
   ariaInvalid,
   describedBy,
 }: {
   name: string;
   defaultValue?: string;
+  // Today's date as YYYY-MM-DD, in the company timezone when the
+  // page knows it; the UTC date when absent. It sets the initial
+  // view and marks the today cell.
+  today?: string;
   id?: string;
   ariaInvalid?: boolean;
   describedBy?: string;
@@ -35,12 +40,15 @@ export default function DatePicker({
   const popoverRef = useRef<HTMLDivElement>(null);
   const [value, setValue] = useState(defaultValue);
   const parsed = parseDate(value);
-  const today = new Date();
-  const [viewYear, setViewYear] = useState(
-    parsed?.y ?? today.getUTCFullYear(),
-  );
+  const now = new Date();
+  const todayParts = parseDate(today ?? "") ?? {
+    y: now.getUTCFullYear(),
+    m: now.getUTCMonth() + 1,
+    d: now.getUTCDate(),
+  };
+  const [viewYear, setViewYear] = useState(parsed?.y ?? todayParts.y);
   const [viewMonth, setViewMonth] = useState(
-    (parsed?.m ?? today.getUTCMonth() + 1) - 1,
+    (parsed?.m ?? todayParts.m) - 1,
   );
   // The default value can change after a save, when the server hands
   // back fresh values: follow it instead of keeping the first one.
@@ -161,7 +169,20 @@ export default function DatePicker({
                   parsed?.m === viewMonth + 1 &&
                   parsed?.d === day
                 }
-                className="rounded-full py-1.5 text-sm hover:bg-surface-muted aria-pressed:bg-button-primary aria-pressed:font-semibold aria-pressed:text-button-primary-text motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+                aria-current={
+                  todayParts.y === viewYear &&
+                  todayParts.m === viewMonth + 1 &&
+                  todayParts.d === day
+                    ? "date"
+                    : undefined
+                }
+                className={`rounded-full py-1.5 text-sm hover:bg-surface-muted aria-pressed:bg-button-primary aria-pressed:font-semibold aria-pressed:text-button-primary-text motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95 ${
+                  todayParts.y === viewYear &&
+                  todayParts.m === viewMonth + 1 &&
+                  todayParts.d === day
+                    ? "ring-2 ring-inset ring-ergane-gold"
+                    : ""
+                }`}
               >
                 {day}
               </button>

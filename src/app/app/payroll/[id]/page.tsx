@@ -6,6 +6,7 @@ import { requireCompany } from "@/lib/auth-helpers";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import {
+  PrismaCompanyRepository,
   PrismaEmployeeRepository,
   PrismaPayrollRepository,
   PrismaUserRepository,
@@ -30,6 +31,9 @@ export default async function Page({
   const canManage = canManagePayroll(role);
   const run = await payroll.findRunById(id, companyId);
   if (!run) notFound();
+  const timezone =
+    (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
+    "UTC";
   const slips = await payroll.listPayslipsByRun(id, companyId);
   const active = await employees.listByCompany(companyId, {
     status: "ACTIVE",
@@ -43,7 +47,7 @@ export default async function Page({
   }
   const dateFormat = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
-    timeZone: "UTC",
+    timeZone: timezone,
   });
   return (
     <div>

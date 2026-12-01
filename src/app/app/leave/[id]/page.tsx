@@ -7,6 +7,7 @@ import { requireCompany } from "@/lib/auth-helpers";
 import { leaveDays } from "@/lib/leave";
 import { createPrismaClient } from "@/lib/prisma";
 import {
+  PrismaCompanyRepository,
   PrismaEmployeeRepository,
   PrismaLeaveRepository,
   PrismaUserRepository,
@@ -29,6 +30,9 @@ export default async function Page({
   const leave = new PrismaLeaveRepository(client);
   const record = await leave.findById(id, companyId);
   if (!record) notFound();
+  const timezone =
+    (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
+    "UTC";
   const own = await employees.findByUserId(userId, companyId);
   const isRequester = own?.id === record.employeeId;
   const canDecide = canDecideLeave(role);
@@ -37,7 +41,7 @@ export default async function Page({
   const days = leaveDays(record.startDate, record.endDate);
   const dateFormat = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
-    timeZone: "UTC",
+    timeZone: timezone,
   });
 
   let recorderName: string | null = null;
@@ -134,7 +138,7 @@ export default async function Page({
             </div>
           )}
         </dl>
-        <p className="mt-4 text-sm text-muted">{t("datesUtc")}</p>
+        <p className="mt-4 text-sm text-muted">{t("datesUtcLeave")}</p>
       </div>
 
       {record.status === "PENDING" && (

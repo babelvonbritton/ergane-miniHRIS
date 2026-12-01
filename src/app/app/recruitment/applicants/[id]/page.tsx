@@ -7,6 +7,7 @@ import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaApplicantRepository,
   PrismaAuditLogRepository,
+  PrismaCompanyRepository,
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
 import { HIRED_STAGE_NAME } from "@/lib/recruitment";
@@ -65,13 +66,16 @@ export default async function Page({
   const users = new PrismaUserRepository(client);
   const applicant = await applicants.findById(id, companyId);
   if (!applicant) notFound();
+  const timezone =
+    (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
+    "UTC";
   const canManage = canManageRecruitment(role);
   const isHired = applicant.stageName === HIRED_STAGE_NAME;
   const history = await audit.listByEntity("Applicant", applicant.id);
   const dateFormat = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "UTC",
+    timeZone: timezone,
   });
   const actorNames = new Map<string, string>();
   for (const entry of history) {
@@ -194,7 +198,6 @@ export default async function Page({
           })}
         </ul>
       )}
-      <p className="mt-4 text-sm text-muted">{t("datesUtc")}</p>
     </div>
   );
 }

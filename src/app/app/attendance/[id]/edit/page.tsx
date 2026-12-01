@@ -53,6 +53,7 @@ export default async function Page({
           inTime: toTimeInput(record.checkedInAt, zone),
           outTime: toTimeInput(record.checkedOutAt, zone),
         }}
+        today={toDateInput(new Date(), zone)}
       />
     </main>
   );

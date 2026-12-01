@@ -2,6 +2,7 @@
 // forms. Errors are codes ("required", "invalid", "tooLong"); the
 // form translates them, so this module stays free of any locale.
 import type { PostingStatus, Role } from "@/generated/client";
+import { parseWallTimeInZone } from "./attendance";
 import { ROLES } from "./employee-validation";
 import { parseUtcDate } from "./leave";
 
@@ -59,13 +60,19 @@ export function validatePostingForm(
 }
 
 // The closing date the form gives is a calendar day, the last day
-// the posting is open; it is stored as the end of that day in UTC,
-// so the posting stays open through its closing date.
-export function closesAtToDate(value: string): Date | null {
-  const date = parseUtcDate(value);
-  if (!date) return null;
-  date.setUTCHours(23, 59, 59, 999);
-  return date;
+// the posting is open; it is stored as the end of that day in the
+// company timezone, so the posting closes at the end of its closing
+// date in local time instead of staying open into the next morning.
+export function closesAtToDate(
+  value: string,
+  timeZone = "UTC",
+): Date | null {
+  // parseUtcDate rejects impossible days (Feb 30 rolls over in the
+  // Date constructor, so the wall-time parse alone cannot tell).
+  if (!parseUtcDate(value)) return null;
+  const end = parseWallTimeInZone(value, "23:59", timeZone);
+  if (!end) return null;
+  return new Date(end.getTime() + 59_999);
 }
 
 export function closesAtToValue(date: Date | null): string {

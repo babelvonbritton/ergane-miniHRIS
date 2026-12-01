@@ -17,7 +17,10 @@ export default async function Page({
   const { userId, role, companyId } = await requireCompany();
   const t = await getTranslations("employees");
   const locale = await getLocale();
-  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const dateFormat = new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const record = await employees.findById(id, companyId);

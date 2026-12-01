@@ -34,7 +34,7 @@ export default async function Page({
     "UTC";
   const manage = canManageAttendance(role);
   const own = await employees.findByUserId(userId, companyId);
-  const date = params.date ?? toDateInput(new Date());
+  const date = params.date ?? toDateInput(new Date(), timezone);
   const { start, end } = dayRange(new Date(`${date}T00:00:00.000Z`));
   const employeeId = manage ? (params.employeeId ?? "") : (own?.id ?? "");
   const records = manage
@@ -68,7 +68,12 @@ export default async function Page({
       <form method="get" className="mt-6 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm font-medium">
           {t("date")}
-          <DatePicker id="date" name="date" defaultValue={date} />
+          <DatePicker
+            id="date"
+            name="date"
+            defaultValue={date}
+            today={toDateInput(new Date(), timezone)}
+          />
         </label>
         {manage && (
           <label className="flex flex-col gap-1 text-sm font-medium">
