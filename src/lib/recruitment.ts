@@ -124,15 +124,15 @@ export type ApplyResult =
   | { ok: false; error: ApplyError };
 
 export type PrepareUploadResult =
-  | { ok: true; uploadUrl: string; key: string }
+  | { ok: true; clientToken: string; key: string }
   | { ok: false; error: ApplyError };
 
 // Step one of applying: the posting must be published and open,
 // the email must not have applied already, and storage must be
 // configured. No Applicant row is created here — the key is only
-// reserved, and the browser uploads the CV straight to R2 with
-// the presigned URL. An upload that is never confirmed is swept
-// by the daily purge (see cv-purge.ts).
+// reserved, and the browser uploads the CV straight to Blob with
+// a client token generated for that exact key. An upload that is
+// never confirmed is swept by the daily purge (see cv-purge.ts).
 export async function prepareCvUpload(
   deps: Pick<ApplyDeps, "postings" | "applicants" | "storage">,
   postingId: string,
@@ -146,8 +146,8 @@ export async function prepareCvUpload(
   }
   if (!deps.storage) return { ok: false, error: "storageUnavailable" };
   const key = cvKeyFor(postingId);
-  const { url } = await deps.storage.createUploadUrl(key);
-  return { ok: true, uploadUrl: url, key };
+  const { token } = await deps.storage.createUploadToken(key);
+  return { ok: true, clientToken: token, key };
 }
 
 // A public application: anyone may submit it, so the checks are
@@ -155,7 +155,7 @@ export async function prepareCvUpload(
 // may apply to a posting only once. The application lands in the
 // first pipeline stage, with the visitor's message as its notes.
 // The CV is verified before the Applicant row is created: a file
-// that fails verification is deleted from R2 and no application
+// that fails verification is deleted from Blob and no application
 // is recorded. A company with no stages at all gets an Applied
 // stage, so a published posting is never un-apply-able.
 export async function applyForPosting(

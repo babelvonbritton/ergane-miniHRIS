@@ -28,7 +28,7 @@ function stores() {
 }
 
 export type UploadRequestResult =
-  | { ok: true; uploadUrl: string; key: string }
+  | { ok: true; clientToken: string; key: string }
   | { ok: false; error: string };
 
 export type ConfirmResult =
@@ -41,10 +41,11 @@ async function clientIp(): Promise<string> {
 }
 
 // Step one of applying: validate the fields, charge the rate
-// limit, and hand the browser a presigned PUT URL for R2. The
-// file goes straight to R2 — never through this function —
-// because a serverless request body is capped at 4.5 MB and a
-// 5 MB CV would not fit through it.
+// limit, and hand the browser a client token for Blob, scoped to
+// the one exact pathname the CV must land on. The file goes
+// straight to Blob — never through this function — because a
+// serverless request body is capped at 4.5 MB and a 5 MB CV
+// would not fit through it.
 export async function requestCvUpload(
   postingId: string,
   values: ApplyFormValues,
@@ -58,10 +59,10 @@ export async function requestCvUpload(
   }
   const result = await prepareCvUpload(stores(), postingId, values.email);
   if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, uploadUrl: result.uploadUrl, key: result.key };
+  return { ok: true, clientToken: result.clientToken, key: result.key };
 }
 
-// Step two: the browser has PUT the CV to R2. The server verifies
+// Step two: the browser has uploaded the CV to Blob. The server verifies
 // the object (exists, ≤ 5 MB, a real PDF) and only then creates
 // the Applicant — no Applicant row ever exists without a verified
 // CV. A key that does not belong to this posting is refused.

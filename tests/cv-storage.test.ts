@@ -1,6 +1,8 @@
 import { test, expect } from "vitest";
 import {
+  createCvStorage,
   cvKeyFor,
+  isCvStorageConfigured,
   verifyCvUpload,
   type CvStorage,
 } from "../src/lib/cv-storage";
@@ -13,8 +15,8 @@ function makeStorage(
   objects: Record<string, { size: number; contentType: string; bytes: Uint8Array }>,
 ): CvStorage {
   return {
-    createUploadUrl: async (key) => ({
-      url: `https://r2.example/${key}`,
+    createUploadToken: async (key) => ({
+      token: `client-token-for-${key}`,
       expiresIn: 600,
     }),
     head: async (key) => {
@@ -34,7 +36,7 @@ function makeStorage(
     },
     list: async () => [],
     delete: async () => {},
-    createDownloadUrl: async (key) => `https://r2.example/${key}`,
+    download: async () => null,
   };
 }
 
@@ -108,4 +110,19 @@ test("upload keys are namespaced per posting and unique", () => {
   expect(first).toMatch(/^cvs\/posting-1\/.+\.pdf$/);
   expect(first).not.toBe(second);
   expect(cvKeyFor("posting-2")).toMatch(/^cvs\/posting-2\//);
+});
+
+test("storage is configured only when the Blob token is set", () => {
+  const previous = process.env.BLOB_READ_WRITE_TOKEN;
+  try {
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    expect(isCvStorageConfigured()).toBe(false);
+    expect(createCvStorage()).toBeNull();
+    process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test";
+    expect(isCvStorageConfigured()).toBe(true);
+    expect(createCvStorage()).not.toBeNull();
+  } finally {
+    if (previous === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+    else process.env.BLOB_READ_WRITE_TOKEN = previous;
+  }
 });

@@ -1,27 +1,29 @@
-// CV storage on Cloudflare R2 (S3-compatible). Files never go in
+// CV storage on Vercel Blob (private store). Files never go in
 // the database and never pass through a serverless function: the
-// browser uploads straight to R2 with a presigned PUT URL, and the
-// server only verifies the object afterwards. Everything behind
-// this interface is testable with a fake; the S3 implementation
-// below is the only part that touches R2.
+// browser uploads straight to Blob with a client token the
+// server generates for one exact pathname, and the server only
+// verifies the object afterwards. Everything behind this
+// interface is testable with a fake; the Blob implementation
+// below is the only part that touches the store.
 //
-// Env: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
-// R2_BUCKET. Without all four, storage is unavailable and the
-// apply form refuses instead of accepting applications with no CV.
+// Env: BLOB_READ_WRITE_TOKEN, added automatically when the Blob
+// store is created in the Vercel dashboard. Without it, storage
+// is unavailable and the apply form refuses instead of
+// accepting applications with no CV.
 import { randomUUID } from "node:crypto";
 import {
-  DeleteObjectCommand,
-  GetObjectCommand,
-  HeadObjectCommand,
-  ListObjectsV2Command,
-  PutObjectCommand,
-  S3Client,
-} from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+  BlobNotFoundError,
+  del,
+  get,
+  head,
+  list,
+} from "@vercel/blob";
+import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { CV_MAX_BYTES } from "./recruitment-validation";
 
 export const CV_CONTENT_TYPE = "application/pdf";
 const PDF_MAGIC = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+const UPLOAD_TOKEN_TTL_MS = 10 * 60 * 1000;
 
 export type CvObjectHead = {
   size: number;
@@ -34,13 +36,19 @@ export type CvObjectSummary = {
   lastModified: Date;
 };
 
+export type CvDownload = {
+  stream: ReadableStream<Uint8Array>;
+  contentType: string;
+  size: number;
+};
+
 export interface CvStorage {
-  createUploadUrl(key: string): Promise<{ url: string; expiresIn: number }>;
+  createUploadToken(key: string): Promise<{ token: string; expiresIn: number }>;
   head(key: string): Promise<CvObjectHead | null>;
   getRange(key: string, start: number, end: number): Promise<Uint8Array>;
   list(prefix: string): Promise<CvObjectSummary[]>;
   delete(key: string): Promise<void>;
-  createDownloadUrl(key: string, filename: string): Promise<string>;
+  download(key: string): Promise<CvDownload | null>;
 }
 
 export function cvKeyFor(postingId: string): string {
@@ -48,57 +56,38 @@ export function cvKeyFor(postingId: string): string {
 }
 
 export function isCvStorageConfigured(): boolean {
-  return Boolean(
-    process.env.R2_ACCOUNT_ID &&
-      process.env.R2_ACCESS_KEY_ID &&
-      process.env.R2_SECRET_ACCESS_KEY &&
-      process.env.R2_BUCKET,
-  );
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 }
 
 export function createCvStorage(): CvStorage | null {
-  const accountId = process.env.R2_ACCOUNT_ID;
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-  const bucket = process.env.R2_BUCKET;
-  if (!accountId || !accessKeyId || !secretAccessKey || !bucket) return null;
-  const client = new S3Client({
-    region: "auto",
-    endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-    credentials: { accessKeyId, secretAccessKey },
-  });
-  return new S3CvStorage(client, bucket);
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  if (!token) return null;
+  return new BlobCvStorage(token);
 }
 
-class S3CvStorage implements CvStorage {
-  constructor(
-    private readonly client: S3Client,
-    private readonly bucket: string,
-  ) {}
+class BlobCvStorage implements CvStorage {
+  constructor(private readonly token: string) {}
 
-  async createUploadUrl(key: string): Promise<{ url: string; expiresIn: number }> {
-    const expiresIn = 600;
-    const url = await getSignedUrl(
-      this.client,
-      new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        ContentType: CV_CONTENT_TYPE,
-      }),
-      { expiresIn },
-    );
-    return { url, expiresIn };
+  async createUploadToken(
+    key: string,
+  ): Promise<{ token: string; expiresIn: number }> {
+    const token = await generateClientTokenFromReadWriteToken({
+      token: this.token,
+      pathname: key,
+      allowedContentTypes: [CV_CONTENT_TYPE],
+      maximumSizeInBytes: CV_MAX_BYTES,
+      validUntil: Date.now() + UPLOAD_TOKEN_TTL_MS,
+    });
+    return { token, expiresIn: UPLOAD_TOKEN_TTL_MS / 1000 };
   }
 
   async head(key: string): Promise<CvObjectHead | null> {
     try {
-      const result = await this.client.send(
-        new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
-      );
+      const result = await head(key, { token: this.token });
       return {
-        size: result.ContentLength ?? 0,
-        contentType: result.ContentType ?? "",
-        lastModified: result.LastModified ?? new Date(0),
+        size: result.size,
+        contentType: result.contentType,
+        lastModified: result.uploadedAt,
       };
     } catch {
       return null;
@@ -110,63 +99,88 @@ class S3CvStorage implements CvStorage {
     start: number,
     end: number,
   ): Promise<Uint8Array> {
-    const result = await this.client.send(
-      new GetObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Range: `bytes=${start}-${end}`,
-      }),
-    );
-    if (!result.Body) return new Uint8Array();
-    return new Uint8Array(await result.Body.transformToByteArray());
+    const result = await get(key, {
+      access: "private",
+      token: this.token,
+    });
+    if (!result || result.statusCode !== 200 || !result.stream) {
+      throw new Error("not found");
+    }
+    // Read only the bytes asked for, then cancel the stream so
+    // the rest of the file is never downloaded.
+    const wanted = end + 1;
+    const reader = result.stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let got = 0;
+    try {
+      while (got < wanted) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.length;
+      }
+    } finally {
+      await reader.cancel();
+    }
+    const all = new Uint8Array(got);
+    let offset = 0;
+    for (const chunk of chunks) {
+      all.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return all.slice(start, end + 1);
   }
 
   async list(prefix: string): Promise<CvObjectSummary[]> {
     const summaries: CvObjectSummary[] = [];
-    let token: string | undefined;
+    let cursor: string | undefined;
     do {
-      const result = await this.client.send(
-        new ListObjectsV2Command({
-          Bucket: this.bucket,
-          Prefix: prefix,
-          ContinuationToken: token,
-        }),
-      );
-      for (const item of result.Contents ?? []) {
-        if (item.Key) {
-          summaries.push({
-            key: item.Key,
-            lastModified: item.LastModified ?? new Date(0),
-          });
-        }
+      const result = await list({
+        prefix,
+        token: this.token,
+        cursor,
+      });
+      for (const blob of result.blobs) {
+        summaries.push({
+          key: blob.pathname,
+          lastModified: blob.uploadedAt,
+        });
       }
-      token = result.IsTruncated ? result.NextContinuationToken : undefined;
-    } while (token);
+      cursor = result.hasMore ? result.cursor : undefined;
+    } while (cursor);
     return summaries;
   }
 
   async delete(key: string): Promise<void> {
-    await this.client.send(
-      new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
-    );
+    try {
+      await del(key, { token: this.token });
+    } catch (error) {
+      // Deleting an already-gone object is a no-op.
+      if (error instanceof BlobNotFoundError) return;
+      throw error;
+    }
   }
 
-  async createDownloadUrl(key: string, filename: string): Promise<string> {
-    return getSignedUrl(
-      this.client,
-      new GetObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        ResponseContentDisposition: `attachment; filename="${filename}"`,
-      }),
-      { expiresIn: 900 },
-    );
+  async download(key: string): Promise<CvDownload | null> {
+    const result = await get(key, {
+      access: "private",
+      token: this.token,
+    });
+    if (!result || result.statusCode !== 200 || !result.stream) {
+      return null;
+    }
+    return {
+      stream: result.stream,
+      contentType: result.blob.contentType,
+      size: result.blob.size,
+    };
   }
 }
 
-// Verify an uploaded CV after the browser PUT: it must exist, fit
-// the size limit, be stored as a PDF, and start with the %PDF-
-// magic bytes. The caller deletes the object when this fails.
+// Verify an uploaded CV after the browser upload: it must exist,
+// fit the size limit, be stored as a PDF, and start with the
+// %PDF- magic bytes. The caller deletes the object when this
+// fails.
 export type CvVerification =
   | { ok: true; size: number }
   | { ok: false; reason: "missing" | "tooLarge" | "wrongType" };

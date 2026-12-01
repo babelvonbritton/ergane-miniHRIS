@@ -23,20 +23,20 @@ function makeDeps(overrides: {
   const objects = overrides.objects ?? [];
   const failKeys = new Set(overrides.deleteFails ?? []);
   const storage: CvStorage = {
-    createUploadUrl: async (key) => ({
-      url: `https://r2.example/${key}`,
+    createUploadToken: async (key) => ({
+      token: `client-token-for-${key}`,
       expiresIn: 600,
     }),
     head: async () => null,
     getRange: async () => new Uint8Array(),
     list: async () => [...objects],
     delete: async (key) => {
-      if (failKeys.has(key)) throw new Error("R2 unavailable");
+      if (failKeys.has(key)) throw new Error("Blob unavailable");
       deleted.push(key);
       const index = objects.findIndex((o) => o.key === key);
       if (index !== -1) objects.splice(index, 1);
     },
-    createDownloadUrl: async (key) => `https://r2.example/${key}`,
+    download: async () => null,
   };
   const deps: PurgeDeps = {
     postings: {

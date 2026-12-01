@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { put } from "@vercel/blob/client";
 import { confirmApplication, requestCvUpload } from "./actions";
 import {
   validateApplyForm,
@@ -103,12 +104,15 @@ export default function ApplyForm({
         setFormError(requested.error);
         return;
       }
-      const uploaded = await fetch(requested.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": "application/pdf" },
-        body: file,
+      // The file goes straight to Blob with the client token —
+      // never through the app server. The token only allows this
+      // one pathname, a PDF, and at most 5 MB.
+      const uploaded = await put(requested.key, file, {
+        access: "private",
+        token: requested.clientToken,
+        contentType: "application/pdf",
       });
-      if (!uploaded.ok) {
+      if (uploaded.pathname !== requested.key) {
         setFormError("unknown");
         return;
       }

@@ -1,8 +1,8 @@
 // Who may download an applicant's CV: anyone who may view
 // recruitment in that company, and only when the applicant
-// actually has a CV stored. The route handler redirects to a
-// short-lived presigned URL; no CV is ever served from a public
-// R2 URL.
+// actually has a CV stored. The route handler streams the file
+// back after these checks; no CV is ever served from a public
+// Blob URL.
 import { canViewRecruitment } from "./access";
 import type { Role } from "@/generated/client";
 

@@ -56,6 +56,8 @@ npm run dev
 | `NEXT_PUBLIC_CAREERS_URL` | Public careers URL, e.g. `https://ergane-careers.bvbritton.bond` |
 | `UPSTASH_REDIS_REST_URL` | Upstash Redis REST URL (login rate limiting) |
 | `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob read-write token (CV uploads; added automatically when the Blob store is created in the dashboard) |
+| `CRON_SECRET` | Secret the Vercel Cron sends to the daily purge route |
 
 Login rate limiting (10 sign-in/callback attempts per 10 minutes per
 IP, sliding window) runs in `src/proxy.ts` via `src/lib/rate-limit.ts`.
@@ -241,9 +243,8 @@ user's company, and every mutation writes an `AuditLog` row.
   hires and note edits, with who did them and when). Notes edits
   are audit-logged. When the applicant uploaded a CV, managers
   see a Download CV link: the route checks the session and the
-  company scoping, then redirects to a short-lived presigned R2
-  URL, so the file is never served from the app and there is no
-  public link to it.
+  company scoping, then streams the file back from the private
+  Blob store, so the file is never served from a public link.
 - Pipeline stages are company data: the seed provides Applied,
   Screening and Interview. There is no stage management UI yet;
   stages are created in the seed or on demand (see Hire below).
@@ -284,23 +285,25 @@ user's company, and every mutation writes an `AuditLog` row.
   5 MB ("PDF, max 5 MB" on the form). The browser rejects a
   non-PDF or an oversized file before anything leaves the page,
   and the server re-checks both the type and the size. Files
-  are stored in Cloudflare R2, never in the database; the
-  database only holds the object key and the verified size.
-  The upload goes straight from the browser to R2 with a
-  presigned PUT URL, so the file never passes through the
+  are stored in Vercel Blob (private store), never in the
+  database; the database only holds the blob pathname and the
+  verified size. The upload goes straight from the browser to
+  Blob with a client token the server generates for the one
+  exact pathname the CV must land on (PDF only, at most 5 MB,
+  10 minutes to use), so the file never passes through the
   Vercel serverless function (whose 4.5 MB request body limit
   would break a 5 MB CV). The sequence is: request an upload
-  URL (the server validates the name, email, posting and rate
-  limit and reserves the object key), the browser PUTs the PDF
-  to R2, then a confirm step creates the Applicant — the server
-  first verifies the object with a HEAD (size and content type)
-  and a Range GET of the first bytes (must start with `%PDF-`),
-  and deletes it when verification fails, so no Applicant row
-  is ever created without a verified CV. The same 5-application
-  per 10 minutes per IP rate limit applies; one application per
-  email per posting. When R2 is not configured, the apply form
-  refuses outright instead of accepting an application without
-  a CV.
+  token (the server validates the name, email, posting and rate
+  limit and reserves the pathname), the browser uploads the PDF
+  to Blob with that token, then a confirm step creates the
+  Applicant — the server first verifies the object with a HEAD
+  (size and content type) and a Range GET of the first bytes
+  (must start with `%PDF-`), and deletes it when verification
+  fails, so no Applicant row is ever created without a verified
+  CV. The same 5-application per 10 minutes per IP rate limit
+  applies; one application per email per posting. When Blob is
+  not configured, the apply form refuses outright instead of
+  accepting an application without a CV.
 - Closing dates and the purge: a posting with a closing date
   in the past is expired — it disappears from the careers list
   and refuses applications immediately at read time, without
@@ -308,7 +311,7 @@ user's company, and every mutation writes an `AuditLog` row.
   `GET /api/cron/purge-expired-postings` (schedule
   `0 2 * * *`, 02:00 UTC = 09:00 WIB; the Hobby plan allows at
   most one cron run per day), which deletes every expired
-  posting's applicants' CV objects from R2, clears the CV key
+  posting's applicants' CV blobs from the Blob store, clears the CV key
   and size on each applicant, and sets the posting CLOSED. The
   route is protected by `Authorization: Bearer CRON_SECRET`,
   the job is idempotent, it logs a summary of what it deleted,
@@ -317,13 +320,16 @@ user's company, and every mutation writes an `AuditLog` row.
   (files that were uploaded but never confirmed), except any
   uploaded within the last 24 hours, so an application still
   in progress is never deleted.
-- CV storage owner setup: create an R2 bucket and an API token
-  with write access to that bucket (R2 is on the Cloudflare
-  free tier: 10 GB-month of storage, 1M Class A and 10M Class B
-  operations a month, with free egress), then set the five
-  environment variables in Vercel: `R2_ACCOUNT_ID`,
-  `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` and
-  `CRON_SECRET`.
+- CV storage owner setup: create a Blob store in the Vercel
+  dashboard (Storage → Create Storage → Blob, access Private,
+  tick "Add a read-write token env var to this connection") —
+  Vercel adds `BLOB_READ_WRITE_TOKEN` to the project
+  automatically, and no payment method is needed. Blob on the
+  Hobby plan includes 1 GB of storage, 2,000 advanced operations
+  (uploads, deletes, lists) and 10 GB of data transfer a month;
+  if a limit is reached Blob access is blocked until the 30-day
+  window resets — it never bills. Set `CRON_SECRET` (any long
+  random string) in Vercel env vars as well.
 - Anti-spam posture for the public apply form: no CAPTCHA is
   wired in (the app has none). What stands instead is strict
   server-side validation (required name/email, length caps,
@@ -471,3 +477,7 @@ user's company, and every mutation writes an `AuditLog` row.
    (careers).
 7. Run migrations: `npx prisma migrate deploy`.
 8. Run the seed: `npm run db:seed`.
+9. Create a private Vercel Blob store for CV uploads (Storage →
+   Create Storage → Blob, Private, tick "Add a read-write token
+   env var to this connection") and set `CRON_SECRET` in Vercel
+   env vars.

@@ -1,6 +1,6 @@
 // The daily purge of expired postings. A posting past its
 // closing date is closed and its applicants' CVs are deleted from
-// R2, so no CV outlives the posting it was submitted to. The job
+// Blob, so no CV outlives the posting it was submitted to. The job
 // is idempotent: a posting that is already closed, an applicant
 // whose CV is already cleared, and an object that is already gone
 // are all no-ops, so a re-run deletes nothing twice. A posting

@@ -1,7 +1,7 @@
-// Download an applicant's CV. The file itself is never served
-// from here: the route checks the signed-in user and the company
-// scoping, then redirects to a short-lived presigned R2 URL.
-import { NextResponse } from "next/server";
+// Download an applicant's CV. The route checks the signed-in
+// user and the company scoping, then streams the file back from
+// the private Blob store itself — there is no public blob URL
+// and no presigned link to hand out.
 import { auth } from "@/auth";
 import { createCvStorage } from "@/lib/cv-storage";
 import {
@@ -38,10 +38,19 @@ export async function GET(
   if (!storage) {
     return new Response("CV storage is not configured", { status: 503 });
   }
-  const url = await storage.createDownloadUrl(
+  const downloaded = await storage.download(
     // The decision above guarantees the applicant and its CV key.
     applicant!.cvKey as string,
-    cvDownloadFilename(applicant!.fullName),
   );
-  return NextResponse.redirect(url);
+  if (!downloaded) {
+    return new Response("Not found", { status: 404 });
+  }
+  return new Response(downloaded.stream, {
+    headers: {
+      "Content-Type": downloaded.contentType,
+      "Content-Disposition": `attachment; filename="${cvDownloadFilename(applicant!.fullName)}"`,
+      "Cache-Control": "private, no-cache",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }

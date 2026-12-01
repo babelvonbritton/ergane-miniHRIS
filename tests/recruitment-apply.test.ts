@@ -30,8 +30,8 @@ function makeStorage(): {
   >();
   const deleted: string[] = [];
   const storage: CvStorage = {
-    createUploadUrl: async (key) => ({
-      url: `https://r2.example/${key}`,
+    createUploadToken: async (key) => ({
+      token: `client-token-for-${key}`,
       expiresIn: 600,
     }),
     head: async (key) => {
@@ -54,7 +54,7 @@ function makeStorage(): {
       objects.delete(key);
       deleted.push(key);
     },
-    createDownloadUrl: async (key) => `https://r2.example/${key}`,
+    download: async () => null,
   };
   return { storage, objects, deleted };
 }
@@ -154,13 +154,13 @@ const input = {
 };
 
 describe("prepareCvUpload", () => {
-  test("a valid application gets a presigned upload URL and a key", async () => {
+  test("a valid application gets a client token and a key", async () => {
     const { deps } = makeDeps({});
     const result = await prepareCvUpload(deps, postingId, "siti@example.com");
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.key).toMatch(new RegExp(`^cvs/${postingId}/.+\\.pdf$`));
-      expect(result.uploadUrl).toContain(result.key);
+      expect(result.clientToken).toContain(result.key);
     }
   });
 
