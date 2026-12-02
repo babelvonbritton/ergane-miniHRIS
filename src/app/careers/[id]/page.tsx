@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import CompanyBadge from "@/components/CompanyBadge";
 import ErganeLockup from "@/components/ErganeLockup";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { isCvStorageConfigured } from "@/lib/cv-storage";
@@ -48,7 +49,9 @@ export default async function CareersDetailPage({
         ← {t("back")}
       </Link>
       <h1 className="mt-4 text-2xl font-bold">{posting.title}</h1>
-      <p className="mt-1 text-muted">{posting.companyName}</p>
+      <p className="mt-2">
+        <CompanyBadge name={posting.companyName} />
+      </p>
       {(posting.salaryMin !== null || posting.salaryMax !== null) && (
         <p className="mt-3 text-lg font-medium">
           {posting.salaryMin !== null && posting.salaryMax !== null

@@ -3,6 +3,8 @@
 import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import Select from "@/components/Select";
+import type { Role } from "@/generated/client";
+import { roleLabelKey } from "@/lib/roles";
 import {
   grantEmployeeAccess,
   type GrantAccessFormState,
@@ -26,7 +28,7 @@ export default function GrantAccessForm({
   roles,
 }: {
   employees: { id: string; fullName: string; employeeCode: string }[];
-  roles: string[];
+  roles: Role[];
 }) {
   const t = useTranslations("settings");
   const tRoles = useTranslations("roles");
@@ -89,17 +91,7 @@ export default function GrantAccessForm({
             <option value="">{t("role")}</option>
             {roles.map((roleKey) => (
               <option key={roleKey} value={roleKey}>
-                {tRoles(
-                  roleKey === "C_LEVEL"
-                    ? "cLevel"
-                    : roleKey === "DIRECTOR"
-                      ? "director"
-                      : roleKey === "HR"
-                        ? "hr"
-                        : roleKey === "MANAGER"
-                          ? "manager"
-                          : "employee",
-                )}
+                {tRoles(roleLabelKey(roleKey))}
               </option>
             ))}
           </Select>

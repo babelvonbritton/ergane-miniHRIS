@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import RoleBadge from "@/components/RoleBadge";
 import Select from "@/components/Select";
 import type { Role } from "@/generated/client";
+import { roleLabelKey } from "@/lib/roles";
 import {
   changeUserRoleAction,
   setUserActiveAction,
@@ -14,27 +15,13 @@ import type { CompanyUserRecord } from "@/lib/repositories";
 const inputClass =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 aria-invalid:border-danger";
 
-function roleLabelKey(role: string): string {
-  return role === "OWNER"
-    ? "owner"
-    : role === "C_LEVEL"
-    ? "cLevel"
-    : role === "DIRECTOR"
-      ? "director"
-      : role === "HR"
-        ? "hr"
-        : role === "MANAGER"
-          ? "manager"
-          : "employee";
-}
-
 export default function UserRow({
   user,
   roles,
   isSelf,
 }: {
   user: CompanyUserRecord;
-  roles: string[];
+  roles: Role[];
   isSelf: boolean;
 }) {
   const t = useTranslations("settings");

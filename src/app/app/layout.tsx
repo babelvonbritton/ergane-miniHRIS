@@ -102,9 +102,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       header={
         <>
           <span className="me-auto flex min-w-0 items-center gap-2">
-            <span className="max-w-40 truncate text-sm font-medium sm:max-w-64">
-              {context.companyName}
-            </span>
+            {/* The company name lives in the switcher button for
+            Owners, so showing it again here just duplicates it
+            and crowds the header. Users without a switcher (one
+            company, no OWNER anywhere) still get the name here. */}
+            {isOwnerAnywhere(context.memberships) ? null : (
+              <span className="max-w-40 truncate text-sm font-medium sm:max-w-64">
+                {context.companyName}
+              </span>
+            )}
             <span className="truncate text-sm text-muted">
               {maskEmail(session.user.email ?? "")}
             </span>

@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import ErganeLockup from "@/components/ErganeLockup";
+import CompanyBadge from "@/components/CompanyBadge";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
@@ -73,8 +74,8 @@ export default async function CareersPage() {
               {postings === null ? (
                 <article className="p-5">
                   <h2 className="text-xl font-semibold">{posting.title}</h2>
-                  <p className="mt-1 text-sm text-muted">
-                    {posting.companyName}
+                  <p className="mt-2">
+                    <CompanyBadge name={posting.companyName} />
                   </p>
                   <p className="mt-3">{posting.description}</p>
                 </article>
@@ -85,8 +86,8 @@ export default async function CareersPage() {
                 >
                   <article>
                     <h2 className="text-xl font-semibold">{posting.title}</h2>
-                    <p className="mt-1 text-sm text-muted">
-                      {posting.companyName}
+                    <p className="mt-2">
+                      <CompanyBadge name={posting.companyName} />
                     </p>
                     <p className="mt-3">{posting.description}</p>
                   </article>
