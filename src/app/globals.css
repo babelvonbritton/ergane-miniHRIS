@@ -196,13 +196,28 @@ button {
 
 .app-nav-list[popover] {
   position: fixed;
-  inset: 4rem 1rem auto 1rem;
+  inset: 4rem 1rem auto auto;
+  width: max-content;
   margin: 0;
   padding: 0.5rem;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
   background: var(--surface);
   box-shadow: 0 12px 32px rgb(11 34 57 / 0.25);
+}
+
+/* Tether the panel to the Menu button: it opens directly below
+   the button, right-aligned to it, and flips when it would
+   overflow a viewport edge. The inset above stays as the
+   fallback for browsers without anchor positioning, so the menu
+   is never stranded; `inset: auto` is gated inside @supports
+   for exactly that reason. */
+@supports (position-area: block-end) {
+  .app-nav-list[popover] {
+    inset: auto;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
 }
 
 .app-nav-list a {

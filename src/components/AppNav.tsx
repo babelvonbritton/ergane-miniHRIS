@@ -104,6 +104,15 @@ export default function AppNav({
   const t = useTranslations("app");
   const listRef = useRef<HTMLUListElement>(null);
 
+  // A popover only closes on an outside click or Escape, never
+  // when a link inside it is tapped, so close it explicitly on
+  // navigation. On desktop the popover attribute is removed and
+  // the list is a static sidebar, so there is nothing to close.
+  function closeMenu() {
+    const list = listRef.current;
+    if (list?.hasAttribute("popover")) list.hidePopover();
+  }
+
   useEffect(() => {
     const query = window.matchMedia("(min-width: 768px)");
     function sync() {
@@ -137,6 +146,7 @@ export default function AppNav({
           <li key={link.href}>
             <Link
               href={link.href}
+              onClick={closeMenu}
               aria-current={pathname === link.href ? "page" : undefined}
               aria-label={collapsed ? link.label : undefined}
               title={collapsed ? link.label : undefined}
