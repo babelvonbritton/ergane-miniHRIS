@@ -709,7 +709,8 @@ at all; the membership is the only thing that changed shape.
    `0015`: pull the code, run `npx prisma migrate deploy`, then
    redeploy. v0.14.0 needs migration `0016`: pull the code, run
    `npx prisma migrate deploy`, then redeploy. v0.14.1 is the
-   same as v0.12.0: pull the code and redeploy.
+   same as v0.12.0: pull the code and redeploy. v0.14.2 is the
+   same: pull the code and redeploy.
 8. Run the seed: `npm run db:seed`.
 9. Create a private Vercel Blob store for CV uploads (Storage →
    Create Storage → Blob, Private, tick "Add a read-write token

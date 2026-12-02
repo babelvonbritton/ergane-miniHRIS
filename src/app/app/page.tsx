@@ -245,16 +245,16 @@ export default async function DashboardPage() {
   ]);
   // The count cards follow the same visibility rules as the
   // sections: a manager sees a card only with an explicit MANAGE
-  // grant for its module, and an employee never sees them.
+  // grant for its module, and an employee never sees them. The
+  // pending-leave count is NOT a card: the Leave section below
+  // already shows it, so a card here would show the same number
+  // twice on one screen.
   const stats = [
     ...(sections.employees
       ? [
           { label: t("employees"), value: counts.employees },
           { label: t("departments"), value: counts.departments },
         ]
-      : []),
-    ...(sections.leave
-      ? [{ label: t("pendingLeave"), value: counts.pendingLeave }]
       : []),
     ...(sections.recruitment
       ? [{ label: t("openPostings"), value: counts.openPostings }]
@@ -347,10 +347,19 @@ export default async function DashboardPage() {
                     return (
                       <li key={row.leaveTypeName}>
                         <div className="flex items-baseline justify-between gap-3 text-sm">
-                          <span className="font-medium">
+                          {/* A leave-type name is user text, so it
+                          truncates instead of widening the row (and
+                          the page) when it runs long. The full name
+                          is on the title. */}
+                          <span
+                            className="min-w-0 truncate font-medium"
+                            title={row.leaveTypeName}
+                          >
                             {row.leaveTypeName}
                           </span>
-                          <span className="text-muted">{row.count}</span>
+                          <span className="shrink-0 text-muted">
+                            {row.count}
+                          </span>
                         </div>
                         <div className="mt-1 h-2 rounded-full bg-border/50">
                           <div
