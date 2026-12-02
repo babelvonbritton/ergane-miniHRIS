@@ -11,13 +11,15 @@ import { requireCompany, requireSession } from "@/lib/auth-helpers";
 import { isOwnerAnywhere } from "@/lib/company-context";
 import { loadEffectiveAccess } from "@/lib/effective-access";
 import { maskEmail } from "@/lib/mask-email";
+import { enterTenantContext } from "@/lib/tenant-context";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  // Resolving the company here enters the tenant context for
-  // the whole request, so every query the page runs after this
-  // point runs under the current company.
+  // The tenant context is entered here for the whole request,
+  // so every query the page runs after this point runs under
+  // the current company.
   const session = await requireSession();
   const context = await requireCompany();
+  enterTenantContext({ userId: context.userId, companyId: context.companyId });
   const tNav = await getTranslations("nav");
   const tApp = await getTranslations("app");
   const tFooter = await getTranslations("footer");

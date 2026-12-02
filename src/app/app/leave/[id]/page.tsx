@@ -12,6 +12,7 @@ import {
   PrismaLeaveRepository,
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import LeaveDecisionButtons from "../LeaveDecisionButtons";
 import StatusPill from "../StatusPill";
 
@@ -24,6 +25,7 @@ export default async function Page({
   const locale = await getLocale();
   const { userId, role, companyId, access, explicit } =
     await requireModuleAccess("LEAVE", "VIEW");
+  enterTenantContext({ userId, companyId });
   const { id } = await params;
   const client = createPrismaClient();
   const users = new PrismaUserRepository(client);

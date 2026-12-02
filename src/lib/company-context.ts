@@ -24,13 +24,16 @@ export type CompanyContext = {
 // The company the request acts in: the cookie's company when it
 // is one of the user's memberships, else the earliest
 // membership. Cached per request, so every guard in one render
-// reads it once. The tenant context is entered here, so every
-// query after this point runs under the company; the memberships
-// query itself runs under a userId-only context, which the
-// row-level-security policy allows to read the user's own
-// membership rows. Null when the user belongs to no company:
-// the caller decides the response (a redirect for pages, a 401
-// for API routes).
+// reads it once. This function only enters the userId-only
+// context, which covers the memberships query below: the full
+// context is NOT entered here, because an enterWith after an
+// await inside this cached helper never reaches the caller,
+// and every query after the resolution would run with no
+// company. The caller enters the full context in its own body
+// right after this returns (see requireAccess and the call
+// sites). Null when the user belongs to no company: the caller
+// decides the response (a redirect for pages, a 401 for API
+// routes).
 export const resolveCompanyContextOrNull = cache(
   async (userId: string): Promise<CompanyContext | null> => {
     enterTenantContext({ userId, companyId: null });
@@ -43,7 +46,6 @@ export const resolveCompanyContextOrNull = cache(
       cookieStore.get(COMPANY_COOKIE)?.value,
     );
     if (!membership) return null;
-    enterTenantContext({ userId, companyId: membership.companyId });
     return {
       userId,
       role: membership.role,

@@ -5,6 +5,7 @@ import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
 import { closesAtToValue } from "@/lib/recruitment-validation";
+import { enterTenantContext } from "@/lib/tenant-context";
 import PostingForm from "../../PostingForm";
 
 export default async function Page({
@@ -13,7 +14,8 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("recruitment");
   const client = createPrismaClient();
   const posting = await new PrismaJobPostingRepository(client).findById(

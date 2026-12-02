@@ -10,6 +10,7 @@ import {
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
 import { HIRED_STAGE_NAME } from "@/lib/recruitment";
+import { enterTenantContext } from "@/lib/tenant-context";
 import ApplicantNotesForm from "../../ApplicantNotesForm";
 
 type HistoryDetail = {
@@ -55,7 +56,8 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { companyId, access } = await requireAccess();
+  const { userId, companyId, access } = await requireAccess();
+  enterTenantContext({ userId, companyId });
   if (access.RECRUITMENT === "NONE") redirect("/app");
   const t = await getTranslations("recruitment");
   const locale = await getLocale();

@@ -8,10 +8,12 @@ import {
   PrismaEmployeeRepository,
   PrismaSalaryRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import RunForm from "../RunForm";
 
 export default async function Page() {
-  const { companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("payroll");
   const locale = await getLocale();
   const client = createPrismaClient();

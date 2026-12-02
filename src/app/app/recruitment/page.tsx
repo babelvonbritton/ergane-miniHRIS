@@ -6,6 +6,7 @@ import { requireAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
 import { POSTING_STATUSES } from "@/lib/recruitment-validation";
+import { enterTenantContext } from "@/lib/tenant-context";
 import Select from "@/components/Select";
 import StatusPill from "./StatusPill";
 
@@ -14,7 +15,8 @@ export default async function Page({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  const { companyId, access } = await requireAccess();
+  const { userId, companyId, access } = await requireAccess();
+  enterTenantContext({ userId, companyId });
   if (access.RECRUITMENT === "NONE") redirect("/app");
   const params = await searchParams;
   const t = await getTranslations("recruitment");

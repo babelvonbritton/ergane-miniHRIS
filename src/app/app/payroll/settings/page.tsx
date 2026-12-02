@@ -3,10 +3,12 @@ import Link from "next/link";
 import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaCompanyRepository } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import SettingsForm from "../SettingsForm";
 
 export default async function Page() {
-  const { companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("payroll");
   const client = createPrismaClient();
   const company = new PrismaCompanyRepository(client);

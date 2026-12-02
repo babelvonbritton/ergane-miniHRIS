@@ -8,6 +8,7 @@ import { resolveCompanyContextOrNull } from "@/lib/company-context";
 import { loadEffectiveAccess } from "@/lib/effective-access";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaAuditLogRepository } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import { createZip } from "@/lib/zip";
 
 export async function GET(): Promise<Response> {
@@ -15,6 +16,7 @@ export async function GET(): Promise<Response> {
   if (!session) return new Response("Unauthorized", { status: 401 });
   const context = await resolveCompanyContextOrNull(session.user.id);
   if (!context) return new Response("Unauthorized", { status: 401 });
+  enterTenantContext({ userId: context.userId, companyId: context.companyId });
   const companyId = context.companyId;
   const { access } = await loadEffectiveAccess(
     context.userId,

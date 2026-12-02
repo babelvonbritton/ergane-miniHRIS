@@ -10,10 +10,12 @@ import {
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
 import { suggestEmployeeCode } from "@/lib/employee-validation";
+import { enterTenantContext } from "@/lib/tenant-context";
 import EmployeeForm from "../EmployeeForm";
 
 export default async function Page() {
-  const { role, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, role, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("employees");
   const client = createPrismaClient();
   const departments = new PrismaDepartmentRepository(client);

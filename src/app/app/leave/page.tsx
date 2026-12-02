@@ -10,6 +10,7 @@ import {
   PrismaEmployeeRepository,
   PrismaLeaveRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import Select from "@/components/Select";
 import StatusPill from "./StatusPill";
 
@@ -22,6 +23,7 @@ export default async function Page({
 }) {
   const { userId, role, companyId, access, explicit } =
     await requireModuleAccess("LEAVE", "VIEW");
+  enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const t = await getTranslations("leave");
   const locale = await getLocale();

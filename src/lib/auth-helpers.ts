@@ -8,6 +8,7 @@ import {
   type CompanyContext,
 } from "./company-context";
 import { loadEffectiveAccess } from "./effective-access";
+import { enterTenantContext } from "./tenant-context";
 import {
   canAdministerLeave,
   meetsLevel,
@@ -59,6 +60,15 @@ export type AccessContext = CompanyContext & {
 // only need the gate use requireModuleAccess.
 export async function requireAccess(): Promise<AccessContext> {
   const context = await requireCompany();
+  // The position lookup below runs under the full company:
+  // without this entry it would run with no company set and
+  // miss the user's position rows entirely. This entry covers
+  // the lookup called from this body; the caller still enters
+  // its own context for the queries it runs afterwards.
+  enterTenantContext({
+    userId: context.userId,
+    companyId: context.companyId,
+  });
   const { access, explicit } = await loadEffectiveAccess(
     context.userId,
     context.role,

@@ -6,6 +6,7 @@ import {
   PrismaDepartmentRepository,
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import {
   DepartmentRow,
   NewDepartmentForm,
@@ -14,7 +15,8 @@ import {
 } from "./OrganizationForms";
 
 export default async function Page() {
-  const { companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("employees");
   const client = createPrismaClient();
   const departments = new PrismaDepartmentRepository(client);

@@ -12,6 +12,7 @@ import {
   PrismaCompanyRepository,
   PrismaEmployeeRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import DatePicker from "@/components/DatePicker";
 import Select from "@/components/Select";
 import HistoryDeleteButton from "./HistoryDeleteButton";
@@ -24,6 +25,7 @@ export default async function Page({
   const t = await getTranslations("attendance");
   const locale = await getLocale();
   const { userId, companyId, access } = await requireModuleAccess("ATTENDANCE", "VIEW");
+  enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);

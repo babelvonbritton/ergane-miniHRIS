@@ -3,11 +3,13 @@ import Link from "next/link";
 import { requireLeaveAdmin } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaLeaveTypeRepository } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import { LeaveTypeRow, NewLeaveTypeForm } from "../LeaveTypeForms";
 
 export default async function Page() {
   const t = await getTranslations("leave");
-  const { companyId } = await requireLeaveAdmin();
+  const { userId, companyId } = await requireLeaveAdmin();
+  enterTenantContext({ userId, companyId });
   const client = createPrismaClient();
   const leaveTypes = new PrismaLeaveTypeRepository(client);
   const types = await leaveTypes.listByCompany(companyId);

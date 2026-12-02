@@ -515,7 +515,10 @@ export type ApplicantDetails = ApplicantRecord & {
 };
 
 export interface ApplicantStore {
-  listByPosting(jobPostingId: string): Promise<ApplicantRecord[]>;
+  listByPosting(
+    jobPostingId: string,
+    companyId: string,
+  ): Promise<ApplicantRecord[]>;
   findById(
     id: string,
     companyId: string,

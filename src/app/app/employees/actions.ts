@@ -23,6 +23,7 @@ import {
   validatePositionForm,
   type EmployeeFormValues,
 } from "@/lib/employee-validation";
+import { enterTenantContext } from "@/lib/tenant-context";
 
 const EMPLOYMENT_STATUSES: EmploymentStatus[] = [
   "ACTIVE",
@@ -94,6 +95,7 @@ export async function createEmployee(
   formData: FormData,
 ): Promise<EmployeeFormState> {
   const { userId, role, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readEmployeeValues(formData);
   const errors = validateEmployeeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -131,6 +133,7 @@ export async function updateEmployee(
   formData: FormData,
 ): Promise<EmployeeFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readEmployeeValues(formData);
   const errors = validateEmployeeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -194,6 +197,7 @@ export async function setEmployeeStatus(
   formData: FormData,
 ): Promise<StatusFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const status = text(formData, "status") as EmploymentStatus;
   if (!EMPLOYMENT_STATUSES.includes(status)) {
     return { ok: false, error: "invalid" };
@@ -228,6 +232,7 @@ export async function createDepartment(
   formData: FormData,
 ): Promise<OrgFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = { name: text(formData, "name"), departmentId: "" };
   const errors = validateDepartmentForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -254,6 +259,7 @@ export async function renameDepartment(
   formData: FormData,
 ): Promise<OrgFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = { name: text(formData, "name"), departmentId: "" };
   const errors = validateDepartmentForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -282,6 +288,7 @@ export async function renameDepartment(
 
 export async function deleteDepartment(id: string): Promise<OrgFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const { departments, audit } = stores();
   const rows = await departments.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);
@@ -328,6 +335,7 @@ export async function createPosition(
   formData: FormData,
 ): Promise<OrgFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = {
     name: text(formData, "name"),
     departmentId: text(formData, "departmentId"),
@@ -368,6 +376,7 @@ export async function renamePosition(
   formData: FormData,
 ): Promise<OrgFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = {
     name: text(formData, "name"),
     departmentId: text(formData, "departmentId"),
@@ -411,6 +420,7 @@ export async function renamePosition(
 
 export async function deletePosition(id: string): Promise<OrgFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const { positions, audit } = stores();
   const rows = await positions.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);

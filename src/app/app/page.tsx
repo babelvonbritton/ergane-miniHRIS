@@ -11,10 +11,12 @@ import {
   PrismaLeaveRequestRepository,
 } from "@/lib/prisma-repositories";
 import type { DashboardCounts } from "@/lib/dashboard";
+import { enterTenantContext } from "@/lib/tenant-context";
 
 export default async function DashboardPage() {
   const t = await getTranslations("dashboard");
   const context = await requireCompany();
+  enterTenantContext({ userId: context.userId, companyId: context.companyId });
   const companyId = context.companyId;
   const companyName = context.companyName;
   const { access } = await loadEffectiveAccess(

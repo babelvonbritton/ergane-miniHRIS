@@ -18,7 +18,7 @@ import {
   PrismaCompanyRepository,
   PrismaLeaveTypeRepository,
 } from "@/lib/prisma-repositories";
-import { COMPANY_COOKIE } from "@/lib/tenant-context";
+import { COMPANY_COOKIE, enterTenantContext } from "@/lib/tenant-context";
 
 export type CompanyCreateFormState = {
   ok: boolean;
@@ -59,6 +59,7 @@ export async function createCompanyAction(
   formData: FormData,
 ): Promise<CompanyCreateFormState> {
   const context = await requireOwnerAnywhere();
+  enterTenantContext({ userId: context.userId, companyId: context.companyId });
   const values = readValues(formData);
   const errors = validateCompanyCreateForm(values);
   if (Object.keys(errors).length > 0) {

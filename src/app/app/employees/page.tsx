@@ -8,6 +8,7 @@ import {
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import Select from "@/components/Select";
 import StatusPill from "./StatusPill";
 
@@ -23,6 +24,7 @@ export default async function Page({
   }>;
 }) {
   const { userId, role, companyId, access } = await requireModuleAccess("EMPLOYEES", "VIEW");
+  enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const t = await getTranslations("employees");
   const locale = await getLocale();

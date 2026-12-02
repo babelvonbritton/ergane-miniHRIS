@@ -12,6 +12,7 @@ import {
 import { loadEffectiveAccess } from "@/lib/effective-access";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaApplicantRepository } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 
 export async function GET(
   _request: Request,
@@ -21,6 +22,7 @@ export async function GET(
   if (!session) return new Response("Unauthorized", { status: 401 });
   const context = await resolveCompanyContextOrNull(session.user.id);
   if (!context) return new Response("Unauthorized", { status: 401 });
+  enterTenantContext({ userId: context.userId, companyId: context.companyId });
   const companyId = context.companyId;
   const { id } = await params;
   const applicant = await new PrismaApplicantRepository(

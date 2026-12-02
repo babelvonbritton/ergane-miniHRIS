@@ -35,6 +35,7 @@ export type {
   SalaryFormValues,
   SettingsFormValues,
 } from "@/lib/payroll-validation";
+import { enterTenantContext } from "@/lib/tenant-context";
 
 function stores() {
   const client = createPrismaClient();
@@ -71,6 +72,7 @@ export async function createPayrollRun(
   formData: FormData,
 ): Promise<RunFormState> {
   const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readRunValues(formData);
   const errors = validateRunForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -160,6 +162,7 @@ export async function finalizePayrollRun(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const { payroll, audit } = stores();
   const before = await payroll.findRunById(id, companyId);
   if (!before) return { ok: false, error: "notFound" };
@@ -225,6 +228,7 @@ export async function saveSalary(
   formData: FormData,
 ): Promise<SalaryFormState> {
   const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readSalaryValues(formData);
   const errors = validateSalaryForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -314,6 +318,7 @@ export async function savePayrollSettings(
   formData: FormData,
 ): Promise<SettingsFormState> {
   const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readSettingsValues(formData);
   const errors = validatePayrollSettingsForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };

@@ -8,6 +8,7 @@ import {
   PrismaInvitationRepository,
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import SettingsNav from "../SettingsNav";
 import GrantAccessForm from "./GrantAccessForm";
 import InvitationRow from "./InvitationRow";
@@ -15,6 +16,7 @@ import UserRow from "./UserRow";
 
 export default async function SettingsUsersPage() {
   const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("settings");
   const locale = await getLocale();
   const client = createPrismaClient();

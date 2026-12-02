@@ -1015,9 +1015,12 @@ export class PrismaApplicationStageRepository
 export class PrismaApplicantRepository implements ApplicantStore {
   constructor(private readonly client: DbClient) {}
 
-  async listByPosting(jobPostingId: string): Promise<ApplicantRecord[]> {
+  async listByPosting(
+    jobPostingId: string,
+    companyId: string,
+  ): Promise<ApplicantRecord[]> {
     const rows = await this.client.applicant.findMany({
-      where: { jobPostingId },
+      where: { jobPostingId, companyId },
       select: applicantSelect,
       orderBy: { createdAt: "asc" },
     });

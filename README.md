@@ -702,6 +702,8 @@ at all; the membership is the only thing that changed shape.
    Then set `DATABASE_URL_APP` in Vercel to a direct
    connection string for `ergane_app` (not the `-pooler` host);
    then verify with the SQL in the Companies section.
+   v0.10.1 needs no migration and no new env var: pull the code
+   and redeploy.
 8. Run the seed: `npm run db:seed`.
 9. Create a private Vercel Blob store for CV uploads (Storage →
    Create Storage → Blob, Private, tick "Add a read-write token

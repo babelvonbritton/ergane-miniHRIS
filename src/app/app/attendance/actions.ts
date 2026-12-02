@@ -12,6 +12,7 @@ import {
   PrismaEmployeeRepository,
 } from "@/lib/prisma-repositories";
 import type { AttendanceRecord } from "@/lib/repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 
 function stores() {
   const client = createPrismaClient();
@@ -96,6 +97,7 @@ export async function checkIn(
   formData: FormData,
 ): Promise<CheckState> {
   const { userId, companyId, access } = await requireAccess();
+  enterTenantContext({ userId, companyId });
   if (access.ATTENDANCE === "NONE")
     return { ok: false, error: "notAllowed" };
   const { employees, attendance, companies, audit } = stores();
@@ -139,6 +141,7 @@ export async function checkOut(
   formData: FormData,
 ): Promise<CheckState> {
   const { userId, companyId, access } = await requireAccess();
+  enterTenantContext({ userId, companyId });
   if (access.ATTENDANCE === "NONE")
     return { ok: false, error: "notAllowed" };
   const { employees, attendance, companies, audit } = stores();
@@ -202,6 +205,7 @@ export async function recordAttendance(
   formData: FormData,
 ): Promise<AttendanceFormState> {
   const { userId, companyId } = await requireModuleAccess("ATTENDANCE", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readAttendanceValues(formData);
   const errors: AttendanceFormState["errors"] = {};
   if (!values.employeeId) errors.employeeId = "required";
@@ -274,6 +278,7 @@ export async function updateAttendance(
   formData: FormData,
 ): Promise<AttendanceFormState> {
   const { userId, companyId } = await requireModuleAccess("ATTENDANCE", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readAttendanceValues(formData);
   const errors: AttendanceFormState["errors"] = {};
   if (!values.date || Number.isNaN(Date.parse(values.date)))
@@ -323,6 +328,7 @@ export async function deleteAttendance(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const { userId, companyId } = await requireModuleAccess("ATTENDANCE", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const { attendance, audit } = stores();
   const before = await attendance.findById(id, companyId);
   if (!before) return { ok: false, error: "notFound" };

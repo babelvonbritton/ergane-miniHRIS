@@ -12,12 +12,14 @@ import {
   PrismaPositionFeatureAccessRepository,
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import SettingsNav from "../SettingsNav";
 import PendingProposalRow from "./PendingProposalRow";
 import PositionAccessForm from "./PositionAccessForm";
 
 export default async function FeatureAccessPage() {
   const { userId, role, companyId } = await requireCompany();
+  enterTenantContext({ userId, companyId });
   if (role === "EMPLOYEE") redirect("/app");
   const t = await getTranslations("featureAccess");
   const locale = await getLocale();

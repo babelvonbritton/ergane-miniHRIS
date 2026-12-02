@@ -1,10 +1,12 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { enterTenantContext } from "@/lib/tenant-context";
 import PostingForm from "../PostingForm";
 
 export default async function Page() {
-  await requireModuleAccess("RECRUITMENT", "MANAGE");
+  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("recruitment");
   return (
     <div>

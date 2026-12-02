@@ -6,11 +6,13 @@ import {
   PrismaEmployeeRepository,
   PrismaLeaveTypeRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import LeaveRequestForm from "../LeaveRequestForm";
 
 export default async function Page() {
   const t = await getTranslations("leave");
   const { userId, companyId, access } = await requireModuleAccess("LEAVE", "VIEW");
+  enterTenantContext({ userId, companyId });
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const leaveTypes = new PrismaLeaveTypeRepository(client);

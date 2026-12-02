@@ -9,6 +9,7 @@ import {
   PrismaApplicationStageRepository,
   PrismaJobPostingRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import StageMoveSelect from "../StageMoveSelect";
 import StatusPill from "../StatusPill";
 
@@ -18,7 +19,8 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { companyId, access } = await requireAccess();
+  const { userId, companyId, access } = await requireAccess();
+  enterTenantContext({ userId, companyId });
   if (access.RECRUITMENT === "NONE") redirect("/app");
   const t = await getTranslations("recruitment");
   const locale = await getLocale();
@@ -30,7 +32,7 @@ export default async function Page({
   if (!posting) notFound();
   const [stageRows, applicantRows] = await Promise.all([
     stages.listByCompany(companyId),
-    applicants.listByPosting(id),
+    applicants.listByPosting(id, companyId),
   ]);
   const canManage = access.RECRUITMENT === "MANAGE";
   return (

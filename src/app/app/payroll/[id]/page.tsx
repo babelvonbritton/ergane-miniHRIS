@@ -10,6 +10,7 @@ import {
   PrismaPayrollRepository,
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import FinalizeButton from "../FinalizeButton";
 import StatusPill from "../StatusPill";
 
@@ -19,7 +20,8 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { role, companyId, access } = await requireModuleAccess("PAYROLL", "VIEW");
+  const { userId, role, companyId, access } = await requireModuleAccess("PAYROLL", "VIEW");
+  enterTenantContext({ userId, companyId });
   if (role === "EMPLOYEE") redirect("/app/payroll");
   const t = await getTranslations("payroll");
   const locale = await getLocale();

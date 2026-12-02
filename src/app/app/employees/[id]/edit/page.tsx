@@ -8,6 +8,7 @@ import {
   PrismaEmployeeRepository,
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import EmployeeForm from "../../EmployeeForm";
 
 export default async function Page({
@@ -16,7 +17,8 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("employees");
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);

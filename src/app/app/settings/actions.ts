@@ -22,6 +22,7 @@ import {
   validateSettingsProfileForm,
   type SettingsProfileFormValues,
 } from "@/lib/settings-validation";
+import { enterTenantContext } from "@/lib/tenant-context";
 import {
   changeUserRole,
   grantAccessToEmployee,
@@ -99,6 +100,7 @@ export async function saveCompanyProfile(
   formData: FormData,
 ): Promise<SettingsProfileFormState> {
   const { userId, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readProfileValues(formData);
   const errors = validateSettingsProfileForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -177,6 +179,7 @@ export async function grantEmployeeAccess(
   formData: FormData,
 ): Promise<GrantAccessFormState> {
   const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = {
     employeeId: text(formData, "employeeId"),
     role: text(formData, "role"),
@@ -229,6 +232,7 @@ export async function changeUserRoleAction(
   formData: FormData,
 ): Promise<{ ok: boolean; errors: Partial<Record<"role" | "form", string>> }> {
   const { userId: actorId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  enterTenantContext({ userId: actorId, companyId });
   const target = text(formData, "role");
   const roles: Role[] = [
     "OWNER",
@@ -259,6 +263,7 @@ export async function setUserActiveAction(
   active: boolean,
 ): Promise<{ ok: boolean; error?: string }> {
   const { userId: actorId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  enterTenantContext({ userId: actorId, companyId });
   const { users, memberships, audit } = stores();
   const result = await setUserActive(
     { users, memberships, audit },
@@ -274,6 +279,7 @@ export async function revokeInvitationAction(
   invitationId: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const { invitations, audit } = stores();
   const result = await revokeInvitation(
     { invitations, audit },

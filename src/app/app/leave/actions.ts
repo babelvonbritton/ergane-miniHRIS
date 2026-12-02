@@ -24,6 +24,7 @@ import { RecordNotFoundError } from "@/lib/repositories";
 import type { LeaveRequestRecord } from "@/lib/repositories";
 
 export type { LeaveFormValues, LeaveTypeFormValues } from "@/lib/leave-validation";
+import { enterTenantContext } from "@/lib/tenant-context";
 
 function stores() {
   const client = createPrismaClient();
@@ -75,6 +76,7 @@ export async function requestLeave(
 ): Promise<LeaveFormState> {
   const { userId, role, companyId, access, explicit } =
     await requireAccess();
+  enterTenantContext({ userId, companyId });
   const values = readLeaveValues(formData);
   if (access.LEAVE === "NONE") {
     return { ok: false, errors: { form: "notAllowed" }, values };
@@ -136,6 +138,7 @@ export async function decideLeave(
   decision: "approve" | "reject",
 ): Promise<{ ok: boolean; error?: string }> {
   const { userId, companyId, access } = await requireAccess();
+  enterTenantContext({ userId, companyId });
   if (access.LEAVE !== "MANAGE") return { ok: false, error: "notAllowed" };
   const { leave, audit } = stores();
   const before = await leave.findById(id, companyId);
@@ -166,6 +169,7 @@ export async function cancelLeave(
 ): Promise<{ ok: boolean; error?: string }> {
   const { userId, role, companyId, access, explicit } =
     await requireAccess();
+  enterTenantContext({ userId, companyId });
   if (access.LEAVE === "NONE") return { ok: false, error: "notAllowed" };
   const { employees, leave, audit } = stores();
   const before = await leave.findById(id, companyId);
@@ -210,6 +214,7 @@ export async function createLeaveType(
   formData: FormData,
 ): Promise<LeaveTypeFormState> {
   const { userId, companyId } = await requireLeaveAdmin();
+  enterTenantContext({ userId, companyId });
   const values = readLeaveTypeValues(formData);
   const errors = validateLeaveTypeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -240,6 +245,7 @@ export async function renameLeaveType(
   formData: FormData,
 ): Promise<LeaveTypeFormState> {
   const { userId, companyId } = await requireLeaveAdmin();
+  enterTenantContext({ userId, companyId });
   const values = readLeaveTypeValues(formData);
   const errors = validateLeaveTypeForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -275,6 +281,7 @@ export async function deleteLeaveType(
   id: string,
 ): Promise<LeaveTypeFormState> {
   const { userId, companyId } = await requireLeaveAdmin();
+  enterTenantContext({ userId, companyId });
   const { leaveTypes, audit } = stores();
   const rows = await leaveTypes.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);

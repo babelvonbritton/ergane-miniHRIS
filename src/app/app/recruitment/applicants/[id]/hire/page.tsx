@@ -10,6 +10,7 @@ import {
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
 import { HIRED_STAGE_NAME } from "@/lib/recruitment";
+import { enterTenantContext } from "@/lib/tenant-context";
 import HireForm from "./HireForm";
 
 export default async function Page({
@@ -18,7 +19,8 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { role, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  const { userId, role, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("recruitment");
   const client = createPrismaClient();
   const applicants = new PrismaApplicantRepository(client);

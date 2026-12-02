@@ -9,6 +9,7 @@ import {
   PrismaCompanyRepository,
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import pkg from "../../../../package.json";
 import RoleBadge from "@/components/RoleBadge";
 import type { Role } from "@/generated/client";
@@ -19,7 +20,8 @@ const inputClass =
   "rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95";
 
 export default async function SettingsPage() {
-  const { companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  const { userId, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("settings");
   const tLegal = await getTranslations("legal");
   const locale = await getLocale();

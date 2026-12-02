@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireModuleAccess } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaEmployeeRepository } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 import StatusPill from "../StatusPill";
 import StatusForm from "./StatusForm";
 
@@ -14,6 +15,7 @@ export default async function Page({
 }) {
   const { id } = await params;
   const { userId, role, companyId, access } = await requireModuleAccess("EMPLOYEES", "VIEW");
+  enterTenantContext({ userId, companyId });
   const t = await getTranslations("employees");
   const locale = await getLocale();
   const dateFormat = new Intl.DateTimeFormat(locale, {

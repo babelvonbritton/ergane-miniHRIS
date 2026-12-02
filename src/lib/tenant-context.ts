@@ -20,9 +20,15 @@ export function getTenantContext(): TenantContext | undefined {
   return storage.getStore();
 }
 
-// Sets the context for the rest of the current request. Used by
-// the company resolution, which runs once per request; everything
-// after it in the same request inherits the store.
+// Sets the context for the queries that follow in the same
+// function body. AsyncLocalStorage only carries a store down:
+// an enterWith after an await inside a helper sets the store
+// for that helper's continuation alone, and the caller never
+// sees it (proven live in v0.10.0, when the company resolution
+// entered the full context inside a cached helper and every
+// later query ran with no company at all). So call this in the
+// body that runs the queries, right after the company is
+// known, never inside a helper that resolves it.
 export function enterTenantContext(context: TenantContext): void {
   storage.enterWith(context);
 }

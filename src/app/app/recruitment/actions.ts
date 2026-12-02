@@ -34,6 +34,7 @@ import type {
   ApplicantDetails,
   JobPostingDetails,
 } from "@/lib/repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 
 function stores() {
   const client = createPrismaClient();
@@ -114,6 +115,7 @@ export async function createPosting(
   formData: FormData,
 ): Promise<PostingFormState> {
   const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readPostingValues(formData);
   const errors = validatePostingForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -141,6 +143,7 @@ export async function updatePosting(
   formData: FormData,
 ): Promise<PostingFormState> {
   const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readPostingValues(formData);
   const errors = validatePostingForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
@@ -175,6 +178,7 @@ export async function moveApplicant(
   stageId: string,
 ): Promise<MoveResult> {
   const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const { stages, applicants, audit } = stores();
   const stage = await stages.findById(stageId, companyId);
   if (!stage) return { ok: false, error: "notFound" };
@@ -211,6 +215,7 @@ export async function updateApplicantNotes(
   formData: FormData,
 ): Promise<NotesFormState> {
   const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const notes = text(formData, "notes");
   const errors = validateNotesForm({ notes });
   if (errors.notes) {
@@ -258,6 +263,7 @@ export async function hireApplicantAction(
   formData: FormData,
 ): Promise<HireFormState> {
   const { userId, role, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  enterTenantContext({ userId, companyId });
   const values = readHireValues(formData);
   const errors = validateHireForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };

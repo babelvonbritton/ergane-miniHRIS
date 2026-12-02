@@ -18,6 +18,7 @@ import {
   PrismaPositionFeatureAccessRepository,
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
+import { enterTenantContext } from "@/lib/tenant-context";
 
 function stores() {
   const client = createPrismaClient();
@@ -64,6 +65,7 @@ export async function savePositionAccess(
   formData: FormData,
 ): Promise<PositionAccessFormState> {
   const { userId, role, companyId } = await requireCompany();
+  enterTenantContext({ userId, companyId });
   if (role === "EMPLOYEE") {
     return { ok: false, mode: null, errors: { form: "notAllowed" } };
   }
@@ -100,6 +102,7 @@ export async function decideProposalAction(
   decision: "approve" | "reject",
 ): Promise<{ ok: boolean; error?: string }> {
   const { userId, role, companyId } = await requireCompany();
+  enterTenantContext({ userId, companyId });
   if (role === "EMPLOYEE") return { ok: false, error: "notAllowed" };
   const { access: actorAccess } = await loadEffectiveAccess(
     userId,
