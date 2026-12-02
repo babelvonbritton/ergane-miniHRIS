@@ -9,6 +9,7 @@ import {
   PrismaApplicantRepository,
   PrismaApplicationStageRepository,
   PrismaAuditLogRepository,
+  PrismaCompanyMembershipRepository,
   PrismaCompanyRepository,
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
@@ -38,6 +39,7 @@ function stores() {
   const client = createPrismaClient();
   return {
     users: new PrismaUserRepository(client),
+    memberships: new PrismaCompanyMembershipRepository(client),
     employees: new PrismaEmployeeRepository(client),
     departments: new PrismaDepartmentRepository(client),
     positions: new PrismaPositionRepository(client),

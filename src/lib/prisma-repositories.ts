@@ -1,3 +1,4 @@
+import { Prisma } from "@/generated/client";
 import type {
   EmploymentStatus,
   FeatureLevel,
@@ -5,8 +6,6 @@ import type {
   LeaveStatus,
   PayrollStatus,
   PostingStatus,
-  Prisma,
-  PrismaClient,
   ProposalStatus,
   Role,
 } from "@/generated/client";
@@ -30,6 +29,7 @@ import type {
   CompanyRecord,
   CompanyStore,
   CompanyUserRecord,
+  DbClient,
   DepartmentRecord,
   DepartmentStore,
   EmployeeFilters,
@@ -54,6 +54,10 @@ import type {
   LeaveStore,
   LeaveTypeDetails,
   LeaveTypeRecord,
+  MemberUserRecord,
+  MembershipLookup,
+  MembershipRecord,
+  MembershipWithCompany,
   LeaveTypeStore,
   NewInvitation,
   NewPayslip,
@@ -74,7 +78,10 @@ import type {
   UserLookup,
   UserRecord,
 } from "./repositories";
-import { RecordNotFoundError } from "./repositories";
+import {
+  ProposalNotPendingError,
+  RecordNotFoundError,
+} from "./repositories";
 import { FEATURE_MODULES } from "./access";
 import { parseLevelMap } from "./feature-access";
 import {
@@ -84,7 +91,7 @@ import {
 } from "./payroll";
 
 export class PrismaUserRepository implements UserLookup {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   findById(id: string): Promise<UserRecord | null> {
     return this.client.user.findUnique({
@@ -93,8 +100,6 @@ export class PrismaUserRepository implements UserLookup {
         id: true,
         email: true,
         name: true,
-        role: true,
-        companyId: true,
         active: true,
       },
     });
@@ -107,27 +112,61 @@ export class PrismaUserRepository implements UserLookup {
         id: true,
         email: true,
         name: true,
-        role: true,
-        companyId: true,
         active: true,
       },
     });
   }
 
-  async listByCompany(companyId: string): Promise<CompanyUserRecord[]> {
-    const rows = await this.client.user.findMany({
-      where: { companyId },
+  // The role comes from the membership in this company, and the
+  // linked employee (if any) is the one in this company too.
+  async findByEmailInCompany(
+    email: string,
+    companyId: string,
+  ): Promise<MemberUserRecord | null> {
+    const row = await this.client.user.findFirst({
+      where: {
+        email,
+        memberships: { some: { companyId } },
+      },
       select: {
         id: true,
         email: true,
         name: true,
-        role: true,
         active: true,
+        memberships: {
+          where: { companyId },
+          select: { role: true },
+        },
+      },
+    });
+    if (!row || row.memberships.length === 0) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      role: row.memberships[0].role,
+      active: row.active,
+    };
+  }
+
+  async listByCompany(companyId: string): Promise<CompanyUserRecord[]> {
+    const rows = await this.client.user.findMany({
+      where: { memberships: { some: { companyId } } },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        active: true,
+        memberships: {
+          where: { companyId },
+          select: { role: true },
+        },
         employee: {
           select: {
             id: true,
             employeeCode: true,
             fullName: true,
+            companyId: true,
             position: { select: { name: true } },
           },
         },
@@ -135,15 +174,22 @@ export class PrismaUserRepository implements UserLookup {
       orderBy: { email: "asc" },
     });
     return rows.map((row) => ({
-      ...row,
-      employee: row.employee
-        ? {
-            id: row.employee.id,
-            employeeCode: row.employee.employeeCode,
-            fullName: row.employee.fullName,
-            positionName: row.employee.position.name,
-          }
-        : null,
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      role: row.memberships[0]?.role ?? "EMPLOYEE",
+      active: row.active,
+      // The account may hold an employee record in another
+      // company; only this company's record counts here.
+      employee:
+        row.employee && row.employee.companyId === companyId
+          ? {
+              id: row.employee.id,
+              employeeCode: row.employee.employeeCode,
+              fullName: row.employee.fullName,
+              positionName: row.employee.position.name,
+            }
+          : null,
     }));
   }
 
@@ -152,27 +198,16 @@ export class PrismaUserRepository implements UserLookup {
       data: {
         email: input.email,
         name: input.name,
-        role: input.role,
-        companyId: input.companyId,
         active: true,
       },
       select: {
         id: true,
         email: true,
         name: true,
-        role: true,
-        companyId: true,
         active: true,
       },
     });
     return created;
-  }
-
-  async setRole(id: string, role: Role): Promise<void> {
-    await this.client.user.update({
-      where: { id },
-      data: { role },
-    });
   }
 
   async setActive(id: string, active: boolean): Promise<void> {
@@ -183,8 +218,87 @@ export class PrismaUserRepository implements UserLookup {
   }
 }
 
+export class PrismaCompanyMembershipRepository
+  implements MembershipLookup
+{
+  constructor(private readonly client: DbClient) {}
+
+  async listByUser(userId: string): Promise<MembershipWithCompany[]> {
+    const rows = await this.client.companyMembership.findMany({
+      where: { userId },
+      select: {
+        companyId: true,
+        role: true,
+        createdAt: true,
+        company: { select: { name: true } },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return rows.map((row) => ({
+      companyId: row.companyId,
+      companyName: row.company.name,
+      role: row.role,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  findByUserAndCompany(
+    userId: string,
+    companyId: string,
+  ): Promise<MembershipRecord | null> {
+    return this.client.companyMembership.findUnique({
+      where: { userId_companyId: { userId, companyId } },
+      select: {
+        id: true,
+        userId: true,
+        companyId: true,
+        role: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  async listByCompany(
+    companyId: string,
+  ): Promise<{ userId: string; role: Role; createdAt: Date }[]> {
+    return this.client.companyMembership.findMany({
+      where: { companyId },
+      select: { userId: true, role: true, createdAt: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+  }
+
+  async create(input: {
+    userId: string;
+    companyId: string;
+    role: Role;
+  }): Promise<MembershipRecord> {
+    return this.client.companyMembership.create({
+      data: input,
+      select: {
+        id: true,
+        userId: true,
+        companyId: true,
+        role: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  async setRole(
+    userId: string,
+    companyId: string,
+    role: Role,
+  ): Promise<void> {
+    await this.client.companyMembership.update({
+      where: { userId_companyId: { userId, companyId } },
+      data: { role },
+    });
+  }
+}
+
 export class PrismaInvitationRepository implements InvitationLookup {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   findById(id: string): Promise<InvitationRecord | null> {
     return this.client.invitation.findUnique({
@@ -202,6 +316,22 @@ export class PrismaInvitationRepository implements InvitationLookup {
   findValidByEmail(email: string): Promise<InvitationRecord | null> {
     return this.client.invitation.findFirst({
       where: { email, expiresAt: { gt: new Date() } },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        companyId: true,
+        expiresAt: true,
+      },
+    });
+  }
+
+  findValidByEmailAndCompany(
+    email: string,
+    companyId: string,
+  ): Promise<InvitationRecord | null> {
+    return this.client.invitation.findFirst({
+      where: { email, companyId, expiresAt: { gt: new Date() } },
       select: {
         id: true,
         email: true,
@@ -287,7 +417,7 @@ const employeeSelect = {
 } as const;
 
 export class PrismaEmployeeRepository implements EmployeeStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   countByCompany(companyId: string): Promise<number> {
     return this.client.employee.count({ where: { companyId } });
@@ -336,7 +466,14 @@ export class PrismaEmployeeRepository implements EmployeeStore {
         id: true,
         employeeCode: true,
         fullName: true,
-        user: { select: { role: true } },
+        user: {
+          select: {
+            memberships: {
+              where: { companyId },
+              select: { role: true },
+            },
+          },
+        },
       },
       orderBy: { fullName: "asc" },
     });
@@ -344,7 +481,7 @@ export class PrismaEmployeeRepository implements EmployeeStore {
       id: row.id,
       employeeCode: row.employeeCode,
       fullName: row.fullName,
-      role: row.user?.role ?? null,
+      role: row.user?.memberships[0]?.role ?? null,
     }));
   }
 
@@ -443,7 +580,7 @@ export class PrismaEmployeeRepository implements EmployeeStore {
 }
 
 export class PrismaDepartmentRepository implements DepartmentStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   countByCompany(companyId: string): Promise<number> {
     return this.client.department.count({ where: { companyId } });
@@ -519,7 +656,7 @@ export class PrismaDepartmentRepository implements DepartmentStore {
 }
 
 export class PrismaPositionRepository implements PositionStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async listByCompany(companyId: string): Promise<PositionRecord[]> {
     const rows = await this.client.position.findMany({
@@ -596,7 +733,7 @@ export class PrismaPositionRepository implements PositionStore {
 }
 
 export class PrismaLeaveRequestRepository implements LeaveRequestStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   countPendingByCompany(companyId: string): Promise<number> {
     return this.client.leaveRequest.count({
@@ -606,7 +743,7 @@ export class PrismaLeaveRequestRepository implements LeaveRequestStore {
 }
 
 export class PrismaJobPostingRepository implements JobPostingStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   countPublishedByCompany(companyId: string): Promise<number> {
     return this.client.jobPosting.count({
@@ -720,9 +857,13 @@ export class PrismaJobPostingRepository implements JobPostingStore {
   // Postings past their closing date that are not closed yet. A
   // posting that failed to close on a previous purge run stays
   // PUBLISHED, so it is returned again until it closes.
-  async listExpired(now: Date): Promise<ExpiredPosting[]> {
+  async listExpired(
+    companyId: string,
+    now: Date,
+  ): Promise<ExpiredPosting[]> {
     const postings = await this.client.jobPosting.findMany({
       where: {
+        companyId,
         status: { not: "CLOSED" },
         closesAt: { lt: now },
       },
@@ -789,7 +930,7 @@ const applicantSelect = {
   cvSize: true,
   createdAt: true,
   stage: { select: { name: true } },
-  jobPosting: { select: { id: true, title: true, companyId: true } },
+  jobPosting: { select: { id: true, title: true } },
 } as const;
 
 type ApplicantRow = {
@@ -802,7 +943,7 @@ type ApplicantRow = {
   cvSize: number | null;
   createdAt: Date;
   stage: { name: string };
-  jobPosting: { id: string; title: string; companyId: string };
+  jobPosting: { id: string; title: string };
 };
 
 function toApplicantRecord(row: ApplicantRow): ApplicantRecord {
@@ -830,7 +971,7 @@ function toApplicantDetails(row: ApplicantRow): ApplicantDetails {
 export class PrismaApplicationStageRepository
   implements ApplicationStageStore
 {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   listByCompany(companyId: string): Promise<ApplicationStageRecord[]> {
     return this.client.applicationStage.findMany({
@@ -872,7 +1013,7 @@ export class PrismaApplicationStageRepository
 }
 
 export class PrismaApplicantRepository implements ApplicantStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async listByPosting(jobPostingId: string): Promise<ApplicantRecord[]> {
     const rows = await this.client.applicant.findMany({
@@ -888,7 +1029,7 @@ export class PrismaApplicantRepository implements ApplicantStore {
     companyId: string,
   ): Promise<ApplicantDetails | null> {
     const row = await this.client.applicant.findFirst({
-      where: { id, jobPosting: { companyId } },
+      where: { id, companyId },
       select: applicantSelect,
     });
     return row ? toApplicantDetails(row) : null;
@@ -897,24 +1038,28 @@ export class PrismaApplicantRepository implements ApplicantStore {
   async findByPostingAndEmail(
     jobPostingId: string,
     email: string,
+    companyId: string,
   ): Promise<{ id: string } | null> {
     return this.client.applicant.findFirst({
-      where: { jobPostingId, email },
+      where: { jobPostingId, email, companyId },
       select: { id: true },
     });
   }
 
   async create(
+    companyId: string,
     jobPostingId: string,
     input: {
       fullName: string;
       email: string;
       stageId: string;
       notes: string | null;
+      cvKey: string | null;
+      cvSize: number | null;
     },
   ): Promise<ApplicantRecord> {
     const row = await this.client.applicant.create({
-      data: { jobPostingId, ...input },
+      data: { companyId, jobPostingId, ...input },
       select: applicantSelect,
     });
     return toApplicantRecord(row);
@@ -971,7 +1116,7 @@ export class PrismaApplicantRepository implements ApplicantStore {
 export class PrismaAuditLogRepository
   implements AuditLogWriter, AuditLogReader
 {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async write(entry: AuditEntry): Promise<void> {
     await this.client.auditLog.create({
@@ -1017,9 +1162,10 @@ export class PrismaAuditLogRepository
   async listByEntity(
     entity: string,
     entityId: string,
+    companyId: string,
   ): Promise<AuditHistoryEntry[]> {
     const rows = await this.client.auditLog.findMany({
-      where: { entity, entityId },
+      where: { entity, entityId, companyId },
       select: {
         actorId: true,
         action: true,
@@ -1122,7 +1268,7 @@ function toLeaveRequestRecord(row: LeaveRequestRow): LeaveRequestRecord {
 }
 
 export class PrismaLeaveRepository implements LeaveStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async listByCompany(
     companyId: string,
@@ -1208,7 +1354,7 @@ export class PrismaLeaveRepository implements LeaveStore {
 }
 
 export class PrismaLeaveTypeRepository implements LeaveTypeStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async listByCompany(companyId: string): Promise<LeaveTypeRecord[]> {
     const rows = await this.client.leaveType.findMany({
@@ -1322,7 +1468,7 @@ function toAttendanceRecord(row: AttendanceRow): AttendanceRecord {
 }
 
 export class PrismaAttendanceRepository implements AttendanceStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async listByDay(
     companyId: string,
@@ -1422,7 +1568,7 @@ export class PrismaAttendanceRepository implements AttendanceStore {
 }
 
 export class PrismaCompanyRepository implements CompanyStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async listIds(): Promise<string[]> {
     const rows = await this.client.company.findMany({
@@ -1443,6 +1589,34 @@ export class PrismaCompanyRepository implements CompanyStore {
         officeRadiusM: true,
       },
     });
+  }
+
+  async create(input: {
+    id: string;
+    name: string;
+    employeeCodePrefix: string;
+    timezone: string | null;
+  }): Promise<CompanyRecord> {
+    const created = await this.client.company.create({
+      data: {
+        id: input.id,
+        name: input.name,
+        employeeCodePrefix: input.employeeCodePrefix,
+        settings:
+          input.timezone === null
+            ? Prisma.JsonNull
+            : { timezone: input.timezone },
+      },
+      select: {
+        id: true,
+        name: true,
+        employeeCodePrefix: true,
+        officeLat: true,
+        officeLng: true,
+        officeRadiusM: true,
+      },
+    });
+    return created;
   }
 
   findOffice(companyId: string): Promise<OfficeLocation | null> {
@@ -1594,7 +1768,7 @@ function toSalaryRecord(row: SalaryRow): SalaryRecord {
 }
 
 export class PrismaSalaryRepository implements SalaryStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async listByCompany(companyId: string): Promise<SalaryRecord[]> {
     const rows = await this.client.employeeSalary.findMany({
@@ -1735,7 +1909,7 @@ function toPayslipRecord(row: PayslipRow): PayslipRecord {
 }
 
 export class PrismaPayrollRepository implements PayrollStore {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async listRunsByCompany(companyId: string): Promise<PayrollRunRecord[]> {
     const rows = await this.client.payrollRun.findMany({
@@ -1768,8 +1942,11 @@ export class PrismaPayrollRepository implements PayrollStore {
     return row ? toPayrollRunRecord(row) : null;
   }
 
-  // The run and its payslips are created in one transaction, so
-  // a failed payslip never leaves a half-built run behind.
+  // One nested create: a single statement, so the run and its
+  // payslips are atomic without a transaction of their own.
+  // The caller wraps this with the audit write in a
+  // transaction; the caller owns the transaction, never the
+  // repository.
   async createRun(
     companyId: string,
     period: string,
@@ -1783,33 +1960,31 @@ export class PrismaPayrollRepository implements PayrollStore {
       0,
     );
     const totalNet = payslips.reduce((sum, slip) => sum + slip.net, 0);
-    const run = await this.client.$transaction(async (tx) => {
-      const created = await tx.payrollRun.create({
-        data: {
-          companyId,
-          period,
-          status: "DRAFT",
-          totalGross,
-          totalDeductions,
-          totalNet,
-          createdById,
-          payslips: {
-            create: payslips.map((slip) => ({
-              employeeId: slip.employeeId,
-              gross: slip.gross,
-              pph21: slip.pph21,
-              bpjsKesehatan: slip.bpjsKesehatan,
-              bpjsKetenagakerjaan: slip.bpjsKetenagakerjaan,
-              net: slip.net,
-              breakdown: slip.breakdown as Prisma.InputJsonValue,
-            })),
-          },
+    const created = await this.client.payrollRun.create({
+      data: {
+        companyId,
+        period,
+        status: "DRAFT",
+        totalGross,
+        totalDeductions,
+        totalNet,
+        createdById,
+        payslips: {
+          create: payslips.map((slip) => ({
+            companyId,
+            employeeId: slip.employeeId,
+            gross: slip.gross,
+            pph21: slip.pph21,
+            bpjsKesehatan: slip.bpjsKesehatan,
+            bpjsKetenagakerjaan: slip.bpjsKetenagakerjaan,
+            net: slip.net,
+            breakdown: slip.breakdown as Prisma.InputJsonValue,
+          })),
         },
-        select: payrollRunSelect,
-      });
-      return created;
+      },
+      select: payrollRunSelect,
     });
-    return toPayrollRunRecord(run);
+    return toPayrollRunRecord(created);
   }
 
   async finalizeRun(
@@ -1836,7 +2011,7 @@ export class PrismaPayrollRepository implements PayrollStore {
     companyId: string,
   ): Promise<PayslipRecord[]> {
     const rows = await this.client.payslip.findMany({
-      where: { payrollRunId: runId, payrollRun: { companyId } },
+      where: { payrollRunId: runId, companyId },
       select: payslipSelect,
       orderBy: { employee: { employeeCode: "asc" } },
     });
@@ -1848,7 +2023,7 @@ export class PrismaPayrollRepository implements PayrollStore {
     employeeId: string,
   ): Promise<PayslipRecord[]> {
     const rows = await this.client.payslip.findMany({
-      where: { employeeId, payrollRun: { companyId } },
+      where: { employeeId, companyId },
       select: payslipSelect,
       orderBy: { payrollRun: { period: "desc" } },
     });
@@ -1860,7 +2035,7 @@ export class PrismaPayrollRepository implements PayrollStore {
     companyId: string,
   ): Promise<PayslipRecord | null> {
     const row = await this.client.payslip.findFirst({
-      where: { id, payrollRun: { companyId } },
+      where: { id, companyId },
       select: payslipSelect,
     });
     return row ? toPayslipRecord(row) : null;
@@ -1905,7 +2080,7 @@ function toProposalRecord(row: ProposalRow): ProposalRecord {
 export class PrismaPositionFeatureAccessRepository
   implements PositionFeatureAccessStore
 {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async listByPosition(
     positionId: string,
@@ -1918,25 +2093,24 @@ export class PrismaPositionFeatureAccessRepository
     });
   }
 
-  // The six rows are replaced as one transaction, so a position
-  // never sits half-updated.
+  // The caller wraps this in the transaction that also marks
+  // the proposal decided and writes the audit rows; the
+  // repository never opens a transaction of its own.
   async upsertLevels(
     companyId: string,
     positionId: string,
     levels: Record<FeatureModule, FeatureLevel>,
   ): Promise<void> {
-    await this.client.$transaction(async (tx) => {
-      await tx.positionFeatureAccess.deleteMany({
-        where: { companyId, positionId },
-      });
-      await tx.positionFeatureAccess.createMany({
-        data: FEATURE_MODULES.map((module) => ({
-          companyId,
-          positionId,
-          module,
-          level: levels[module],
-        })),
-      });
+    await this.client.positionFeatureAccess.deleteMany({
+      where: { companyId, positionId },
+    });
+    await this.client.positionFeatureAccess.createMany({
+      data: FEATURE_MODULES.map((module) => ({
+        companyId,
+        positionId,
+        module,
+        level: levels[module],
+      })),
     });
   }
 }
@@ -1944,7 +2118,7 @@ export class PrismaPositionFeatureAccessRepository
 export class PrismaFeatureAccessProposalRepository
   implements FeatureAccessProposalStore
 {
-  constructor(private readonly client: PrismaClient) {}
+  constructor(private readonly client: DbClient) {}
 
   async create(input: {
     companyId: string;
@@ -1994,9 +2168,13 @@ export class PrismaFeatureAccessProposalRepository
   ): Promise<void> {
     const existing = await this.findById(id, companyId);
     if (!existing) throw new RecordNotFoundError("FeatureAccessProposal");
-    await this.client.featureAccessProposal.update({
-      where: { id },
+    // The mark is guarded on the status: two approvers racing
+    // each other both pass the service's PENDING check, but only
+    // the first update lands, and the second sees zero rows.
+    const result = await this.client.featureAccessProposal.updateMany({
+      where: { id, status: "PENDING" },
       data: { status, decidedById, decidedAt: new Date() },
     });
+    if (result.count === 0) throw new ProposalNotPendingError();
   }
 }

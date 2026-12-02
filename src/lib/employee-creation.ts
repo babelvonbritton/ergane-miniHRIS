@@ -6,6 +6,7 @@
 import type { Role } from "@/generated/client";
 import { canAssignRole, canChangeUserRole } from "./access";
 import { grantInvitation } from "./invitations";
+import { isUniqueConstraintError } from "./prisma-errors";
 import { suggestEmployeeCode } from "./employee-validation";
 import type {
   AuditLogWriter,
@@ -14,6 +15,7 @@ import type {
   EmployeeRecord,
   EmployeeStore,
   InvitationLookup,
+  MembershipLookup,
   PositionStore,
   UserLookup,
 } from "./repositories";
@@ -24,6 +26,7 @@ export type CreateEmployeeDeps = {
   positions: PositionStore;
   companies: CompanyStore;
   users: UserLookup;
+  memberships: MembershipLookup;
   invitations: InvitationLookup;
   audit: AuditLogWriter;
 };
@@ -48,16 +51,6 @@ export type CreateEmployeeResult =
   | { ok: true; employee: EmployeeRecord }
   | { ok: false; error: CreateEmployeeError };
 
-// The duplicate-code retry keys on the Prisma unique-constraint
-// code, duck-typed so this module never imports the generated
-// client at runtime (keeps it testable under vitest).
-function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error as { code?: unknown }).code === "P2002"
-  );
-}
-
 function auditEmployee(record: EmployeeRecord) {
   return {
     employeeCode: record.employeeCode,
@@ -76,8 +69,16 @@ export async function createEmployeeRecord(
   input: CreateEmployeeInput,
 ): Promise<CreateEmployeeResult> {
   const { companyId, actorId, assignerRole } = context;
-  const { employees, departments, positions, companies, users, invitations, audit } =
-    deps;
+  const {
+    employees,
+    departments,
+    positions,
+    companies,
+    users,
+    memberships,
+    invitations,
+    audit,
+  } = deps;
   const department = await departments.findById(
     input.departmentId,
     companyId,
@@ -91,21 +92,20 @@ export async function createEmployeeRecord(
   // The role is granted with the employee record, so a new employee
   // can sign in with it right away. The hierarchy cannot be
   // reversed: the creator may only assign roles below their own.
-  // If the person already has an account in this company, the role
-  // changes that account instead; an account in another company is
-  // left alone (the invitation could never move them).
+  // If the person already belongs to this company, the role
+  // changes that membership instead; an account in another
+  // company is no obstacle, the invitation brings them in here.
   const targetRole = input.role;
   if (targetRole && !canAssignRole(assignerRole, targetRole)) {
     return { ok: false, error: "roleNotAllowed" };
   }
-  const existingUser = targetRole
-    ? await users.findByEmail(input.email.trim())
+  const member = targetRole
+    ? await users.findByEmailInCompany(input.email.trim(), companyId)
     : null;
   if (
-    existingUser &&
-    existingUser.companyId === companyId &&
+    member &&
     targetRole &&
-    !canChangeUserRole(assignerRole, existingUser.role, targetRole)
+    !canChangeUserRole(assignerRole, member.role, targetRole)
   ) {
     return { ok: false, error: "roleNotAllowed" };
   }
@@ -135,9 +135,9 @@ export async function createEmployeeRecord(
   }
   if (!created) return { ok: false, error: "unknown" };
   if (targetRole) {
-    if (existingUser && existingUser.companyId === companyId) {
-      await users.setRole(existingUser.id, targetRole);
-    } else if (!existingUser) {
+    if (member) {
+      await memberships.setRole(member.id, companyId, targetRole);
+    } else {
       await grantInvitation(
         { invitations },
         { email: input.email.trim(), companyId, role: targetRole },

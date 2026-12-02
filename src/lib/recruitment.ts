@@ -14,6 +14,7 @@ import {
   type CreateEmployeeDeps,
   type CreateEmployeeError,
 } from "./employee-creation";
+import { isUniqueConstraintError } from "./prisma-errors";
 import type {
   ApplicantDetails,
   ApplicantStore,
@@ -21,6 +22,7 @@ import type {
   AuditLogWriter,
   JobPostingStore,
 } from "./repositories";
+import { withTenantContext } from "./tenant-context";
 
 export const HIRED_STAGE_NAME = "Hired";
 
@@ -141,9 +143,19 @@ export async function prepareCvUpload(
   const posting = await deps.postings.findPublishedById(postingId);
   if (!posting) return { ok: false, error: "notFound" };
   const trimmed = email.trim();
-  if (await deps.applicants.findByPostingAndEmail(postingId, trimmed)) {
-    return { ok: false, error: "duplicate" };
-  }
+  // The duplicate check reads the posting's company, so it runs
+  // under that company's context: without it, row-level security
+  // would return no rows and the check would never fire.
+  const duplicate = await withTenantContext(
+    { userId: "", companyId: posting.companyId },
+    () =>
+      deps.applicants.findByPostingAndEmail(
+        postingId,
+        trimmed,
+        posting.companyId,
+      ),
+  );
+  if (duplicate) return { ok: false, error: "duplicate" };
   if (!deps.storage) return { ok: false, error: "storageUnavailable" };
   const key = cvKeyFor(postingId);
   const { token } = await deps.storage.createUploadToken(key);
@@ -168,52 +180,78 @@ export async function applyForPosting(
     cvKey: string;
   },
 ): Promise<ApplyResult> {
-  if (!deps.storage) return { ok: false, error: "storageUnavailable" };
+  const storage = deps.storage;
+  if (!storage) return { ok: false, error: "storageUnavailable" };
   const posting = await deps.postings.findPublishedById(postingId);
   if (!posting) {
-    await deps.storage.delete(input.cvKey).catch(() => {});
+    await storage.delete(input.cvKey).catch(() => {});
     return { ok: false, error: "notFound" };
   }
-  const email = input.email.trim();
-  if (await deps.applicants.findByPostingAndEmail(postingId, email)) {
-    await deps.storage.delete(input.cvKey).catch(() => {});
-    return { ok: false, error: "duplicate" };
-  }
-  const verified = await verifyCvUpload(deps.storage, input.cvKey);
-  if (!verified.ok) {
-    await deps.storage.delete(input.cvKey).catch(() => {});
-    return { ok: false, error: "invalidCv" };
-  }
-  const stages = await deps.stages.listByCompany(posting.companyId);
-  const first =
-    stages[0] ??
-    (await deps.stages.create(posting.companyId, {
-      name: "Applied",
-      order: 1,
-    }));
-  const created = await deps.applicants.create(postingId, {
-    fullName: input.fullName.trim(),
-    email,
-    stageId: first.id,
-    notes: input.message.trim() || null,
-    cvKey: input.cvKey,
-    cvSize: verified.size,
-  });
-  // The applicant is the actor: there is no signed-in user on a
-  // public application, and the audit row is the trail that an
-  // application arrived from the outside.
-  await deps.audit.write({
-    actorId: created.id,
-    companyId: posting.companyId,
-    action: "applicant.apply",
-    entity: "Applicant",
-    entityId: created.id,
-    after: {
-      fullName: created.fullName,
-      email: created.email,
-      stage: first.name,
-      cvSize: verified.size,
+  // Everything from here runs under the posting's company: the
+  // duplicate check, the stage lookup, the applicant create, and
+  // the audit row all carry the company, and row-level security
+  // only lets this company's rows through.
+  return withTenantContext(
+    { userId: "", companyId: posting.companyId },
+    async () => {
+      const email = input.email.trim();
+      if (
+        await deps.applicants.findByPostingAndEmail(
+          postingId,
+          email,
+          posting.companyId,
+        )
+      ) {
+        await storage.delete(input.cvKey).catch(() => {});
+        return { ok: false, error: "duplicate" };
+      }
+      const verified = await verifyCvUpload(storage, input.cvKey);
+      if (!verified.ok) {
+        await storage.delete(input.cvKey).catch(() => {});
+        return { ok: false, error: "invalidCv" };
+      }
+      const stages = await deps.stages.listByCompany(posting.companyId);
+      const first =
+        stages[0] ??
+        (await deps.stages.create(posting.companyId, {
+          name: "Applied",
+          order: 1,
+        }));
+      let created;
+      try {
+        created = await deps.applicants.create(posting.companyId, postingId, {
+          fullName: input.fullName.trim(),
+          email,
+          stageId: first.id,
+          notes: input.message.trim() || null,
+          cvKey: input.cvKey,
+          cvSize: verified.size,
+        });
+      } catch (error) {
+        // The unique index is the enforcement when two
+        // applications for the same email race: the loser gets
+        // the friendly duplicate error, and its CV is deleted.
+        if (!isUniqueConstraintError(error)) throw error;
+        await storage.delete(input.cvKey).catch(() => {});
+        return { ok: false, error: "duplicate" };
+      }
+      // The applicant is the actor: there is no signed-in user on a
+      // public application, and the audit row is the trail that an
+      // application arrived from the outside.
+      await deps.audit.write({
+        actorId: created.id,
+        companyId: posting.companyId,
+        action: "applicant.apply",
+        entity: "Applicant",
+        entityId: created.id,
+        after: {
+          fullName: created.fullName,
+          email: created.email,
+          stage: first.name,
+          cvSize: verified.size,
+        },
+      });
+      return { ok: true, applicantId: created.id };
     },
-  });
-  return { ok: true, applicantId: created.id };
+  );
 }

@@ -3,6 +3,7 @@
 // the private Blob store itself — there is no public blob URL
 // and no presigned link to hand out.
 import { auth } from "@/auth";
+import { resolveCompanyContextOrNull } from "@/lib/company-context";
 import { createCvStorage } from "@/lib/cv-storage";
 import {
   authorizeCvDownload,
@@ -18,15 +19,16 @@ export async function GET(
 ): Promise<Response> {
   const session = await auth();
   if (!session) return new Response("Unauthorized", { status: 401 });
-  const companyId = session.user.companyId;
-  if (!companyId) return new Response("Unauthorized", { status: 401 });
+  const context = await resolveCompanyContextOrNull(session.user.id);
+  if (!context) return new Response("Unauthorized", { status: 401 });
+  const companyId = context.companyId;
   const { id } = await params;
   const applicant = await new PrismaApplicantRepository(
     createPrismaClient(),
   ).findById(id, companyId);
   const { access } = await loadEffectiveAccess(
-    session.user.id,
-    session.user.role,
+    context.userId,
+    context.role,
     companyId,
   );
   const decision = authorizeCvDownload(access.RECRUITMENT, applicant);

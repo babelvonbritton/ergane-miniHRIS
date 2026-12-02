@@ -4,54 +4,77 @@ import {
   grantInvitation,
   type InvitationDeps,
 } from "../src/lib/invitations";
-import type { InvitationRecord, UserRecord } from "../src/lib/repositories";
+import type {
+  InvitationRecord,
+  MembershipRecord,
+  UserRecord,
+} from "../src/lib/repositories";
 
 function makeDeps(overrides: Partial<InvitationDeps> = {}) {
   const created: UserRecord[] = [];
+  const createdMemberships: MembershipRecord[] = [];
   const accepted: string[] = [];
   const linked: { id: string; userId: string }[] = [];
   const granted: InvitationRecord[] = [];
   const roleUpdates: { id: string; role: string }[] = [];
+  const invitation: InvitationRecord = {
+    id: "inv1",
+    email: "andi@contoh.id",
+    role: "EMPLOYEE",
+    companyId: "c1",
+    expiresAt: new Date("2030-01-01"),
+  };
   const deps: InvitationDeps = {
     users: {
       findById: async () => null,
       findByEmail: async () => null,
+      findByEmailInCompany: async () => null,
       listByCompany: async () => [],
       create: async (input) => {
         const user: UserRecord = {
           id: "u1",
           email: input.email,
-          name: null,
-          role: input.role,
-          companyId: input.companyId,
+          name: input.name,
           active: true,
         };
         created.push(user);
         return user;
       },
-      setRole: async () => {},
       setActive: async () => {},
+    },
+    memberships: {
+      listByUser: async () => [],
+      findByUserAndCompany: async () => null,
+      listByCompany: async () => [],
+      create: async (input) => {
+        const membership: MembershipRecord = {
+          id: "m1",
+          userId: input.userId,
+          companyId: input.companyId,
+          role: input.role,
+          createdAt: new Date(),
+        };
+        createdMemberships.push(membership);
+        return membership;
+      },
+      setRole: async () => {},
     },
     invitations: {
       findById: async () => null,
-      findValidByEmail: async () => ({
-        id: "inv1",
-        email: "andi@contoh.id",
-        role: "EMPLOYEE",
-        companyId: "c1",
-        expiresAt: new Date("2030-01-01"),
-      }),
+      findValidByEmail: async () => invitation,
+      findValidByEmailAndCompany: async (_email, companyId) =>
+        companyId === "c1" ? invitation : null,
       listByCompany: async () => [],
       create: async (input) => {
-        const invitation: InvitationRecord = {
+        const createdInvitation: InvitationRecord = {
           id: "inv-new",
           email: input.email,
           role: input.role,
           companyId: input.companyId,
           expiresAt: input.expiresAt,
         };
-        granted.push(invitation);
-        return invitation;
+        granted.push(createdInvitation);
+        return createdInvitation;
       },
       updateRole: async (id, role) => {
         roleUpdates.push({ id, role });
@@ -69,7 +92,15 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
     },
     ...overrides,
   };
-  return { deps, created, accepted, linked, granted, roleUpdates };
+  return {
+    deps,
+    created,
+    createdMemberships,
+    accepted,
+    linked,
+    granted,
+    roleUpdates,
+  };
 }
 
 test("an existing user is returned without creating anything", async () => {
@@ -77,20 +108,16 @@ test("an existing user is returned without creating anything", async () => {
     id: "u0",
     email: "andi@contoh.id",
     name: null,
-    role: "EMPLOYEE",
-    companyId: "c1",
     active: true,
   };
-  const { deps, created, accepted } = makeDeps({
+  const { deps, created, accepted, createdMemberships } = makeDeps({
     users: {
       findById: async () => null,
       findByEmail: async () => existing,
+      findByEmailInCompany: async () => null,
       listByCompany: async () => [],
       create: async () => {
         throw new Error("must not create");
-      },
-      setRole: async () => {
-        throw new Error("must not set role");
       },
       setActive: async () => {
         throw new Error("must not set active");
@@ -99,15 +126,24 @@ test("an existing user is returned without creating anything", async () => {
   });
   expect(await acceptInvitation(deps, "andi@contoh.id")).toBe(existing);
   expect(created).toEqual([]);
+  expect(createdMemberships).toEqual([]);
   expect(accepted).toEqual([]);
 });
 
-test("a valid invitation creates the user with its role and company, accepts it, and links the employee", async () => {
-  const { deps, created, accepted, linked } = makeDeps();
+test("a valid invitation creates the user and its membership, accepts it, and links the employee", async () => {
+  const { deps, created, createdMemberships, accepted, linked } = makeDeps();
   const user = await acceptInvitation(deps, "andi@contoh.id", "Andi");
-  expect(user?.role).toBe("EMPLOYEE");
-  expect(user?.companyId).toBe("c1");
+  expect(user?.id).toBe("u1");
   expect(created).toHaveLength(1);
+  expect(createdMemberships).toEqual([
+    {
+      id: "m1",
+      userId: "u1",
+      companyId: "c1",
+      role: "EMPLOYEE",
+      createdAt: expect.any(Date),
+    },
+  ]);
   expect(accepted).toEqual(["inv1"]);
   expect(linked).toEqual([{ id: "e1", userId: "u1" }]);
 });
@@ -117,6 +153,7 @@ test("no invitation means no user is created", async () => {
     invitations: {
       findById: async () => null,
       findValidByEmail: async () => null,
+      findValidByEmailAndCompany: async () => null,
       listByCompany: async () => [],
       create: async () => {
         throw new Error("must not create");
@@ -152,6 +189,7 @@ test("granting a role with no invitation creates one that lasts 30 days", async 
     invitations: {
       findById: async () => null,
       findValidByEmail: async () => null,
+      findValidByEmailAndCompany: async () => null,
       listByCompany: async () => [],
       create: async (input) => {
         const invitation: InvitationRecord = {

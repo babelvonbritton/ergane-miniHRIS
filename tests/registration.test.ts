@@ -13,22 +13,10 @@ function fakeUsers(records: UserRecord[]): UserLookup {
       records.find((record) => record.id === id) ?? null,
     findByEmail: async (email) =>
       records.find((record) => record.email === email) ?? null,
-    listByCompany: async (companyId) =>
-      records
-        .filter((record) => record.companyId === companyId)
-        .map((record) => ({
-          id: record.id,
-          email: record.email,
-          name: null,
-          role: record.role,
-          active: record.active,
-          employee: null,
-        })),
+    findByEmailInCompany: async () => null,
+    listByCompany: async () => [],
     create: async () => {
       throw new Error("fake users cannot create");
-    },
-    setRole: async () => {
-      throw new Error("fake users cannot set role");
     },
     setActive: async () => {
       throw new Error("fake users cannot set active");
@@ -43,6 +31,13 @@ function fakeInvitations(records: InvitationRecord[]): InvitationLookup {
     findValidByEmail: async (email) =>
       records.find(
         (record) => record.email === email && record.expiresAt > new Date(),
+      ) ?? null,
+    findValidByEmailAndCompany: async (email, companyId) =>
+      records.find(
+        (record) =>
+          record.email === email &&
+          record.companyId === companyId &&
+          record.expiresAt > new Date(),
       ) ?? null,
     listByCompany: async (companyId) =>
       records.filter((record) => record.companyId === companyId),
@@ -63,8 +58,6 @@ const activeUser: UserRecord = {
   id: "u1",
   email: "ana@example.id",
   name: null,
-  role: "HR",
-  companyId: "c1",
   active: true,
 };
 

@@ -48,7 +48,8 @@ npm run dev
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Neon Postgres connection string |
+| `DATABASE_URL` | Neon Postgres connection string (owner role: migrations, seed, sign-in identity, cron enumeration) |
+| `DATABASE_URL_APP` | Direct Neon connection string for the non-owner `ergane_app` role the app runs as (row-level security applies to it; falls back to `DATABASE_URL` when unset). Must be the direct endpoint, not the `-pooler` host: the tenant context is a session setting and does not survive PgBouncer transaction pooling. |
 | `AUTH_SECRET` | Auth.js secret (`openssl rand -base64 32`) |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
@@ -89,6 +90,14 @@ Never commit `.env.local`. Production values live in Vercel env vars.
   scripts) create the client and pass it down. Scripts
   (`prisma/seed.ts`, `scripts/reset-demo.ts`) are composition roots
   and may use the injected client directly.
+- Two connections: the app runs on `createPrismaClient()`, which
+  connects as the non-owner `ergane_app` role over
+  `DATABASE_URL_APP` (see Companies below); the owner connection
+  (`createOwnerPrismaClient()`, `DATABASE_URL`) is only for the
+  Auth.js callbacks, the seed and demo reset, and the cron's
+  company enumeration. Repositories never open transactions;
+  transactions live at the action/service boundary, with
+  transaction-backed repositories passed in.
 - Extend by adding data, not by editing core flows: leave types,
   salary components, and pipeline stages are rows in `LeaveType`,
   `SalaryComponent`, and `ApplicationStage`, not code branches.
@@ -110,9 +119,10 @@ user's company, and every mutation writes an `AuditLog` row.
   be unique per company. The form also assigns a sign-in role
   (default Employee, or no access): creating the employee grants an
   invitation carrying that role, so the person can sign in with it
-  right away. If they already have an account in this company, the
-  role changes that account instead; an account in another company
-  is left alone.
+  right away. If they already belong to this company, the role
+  changes that membership instead; an account in another company
+  is no obstacle — the invitation brings them into this company
+  as well.
 - Organization (`/app/employees/organization`): departments and
   positions. Rename any time; delete only while nothing uses them.
 - No employee record is ever deleted: leaving is a status change, so
@@ -161,7 +171,9 @@ user's company, and every mutation writes an `AuditLog` row.
   role, in either direction.
 - **Owner**: runs the whole system and is the only role that may
   assign an Owner or C-Level role, or change one. The Owner's
-  account is the first account the seed creates.
+  account is the first account the seed creates. Only a user
+  holding Owner in at least one company may create a company or
+  switch between companies (see Companies below).
 - **C-Level**: a segmented seat (CTO, COO, CFO are positions under
   this role, not roles of their own). Assigns Director and below.
 - **Director**: powerful inside their own company only. Every read
@@ -211,6 +223,85 @@ user's company, and every mutation writes an `AuditLog` row.
   opening the page or calling the action directly still bounces
   the user back. The users list shows each person's position next
   to their linked employee record.
+
+## Companies
+
+One account may belong to many companies, with one role per
+company (`CompanyMembership`: `userId`, `companyId`, `role`,
+unique on the pair). A user with one membership sees no change
+at all; the membership is the only thing that changed shape.
+
+- **Current company**: the session carries only the user id. Each
+  request resolves its company from the `ergane-company` cookie
+  (HttpOnly, SameSite=Lax, one year), validated against the
+  user's memberships, falling back to the earliest membership.
+  A user with no memberships lands on `/not-registered`. The
+  resolution is cached per request (`src/lib/company-context.ts`).
+- **Creating a company** (`/app/companies/new`): only a user who
+  holds Owner in at least one company may open the page or call
+  the action. One transaction creates the company, the creator's
+  Owner membership, the default pipeline (Applied, Screening,
+  Interview) and the default leave types (Cuti Tahunan 12, Cuti
+  Sakit 10, Izin Keperluan Pribadi 3), plus an audit
+  `company.create` row. The creator becomes the new company's
+  Owner at once — no separate Owner account, no employee record.
+  After creation the cookie switches to the new company and the
+  user lands on its dashboard. A one-time token (Upstash Redis,
+  `SET NX EX 60`, fail-open when Redis is down) keeps a double
+  submit from creating the company twice; the submit button is
+  disabled while the action runs.
+- **Switching**: the app header shows a switcher (Owner only)
+  listing the user's companies plus a "New company" link. The
+  switch action validates the target against the memberships,
+  sets the cookie, and redirects to the dashboard. The cookie is
+  only a hint — every request re-validates it, so concurrent
+  switches cannot leak data.
+- **Tenant isolation (database level)**: row-level security is
+  enabled on every table (migration `0014`). Policies read the
+  session settings `app.current_company_id` and
+  `app.current_user_id`, which the app sets on every checked-out
+  pool connection from the request's tenant context
+  (`src/lib/prisma.ts`: a `pg` Pool subclass overrides
+  `connect()`; the setting is memoized per physical connection
+  and skipped when unchanged). A query with no context set sees
+  zero rows. `Applicant` and `Payslip` carry a denormalized
+  `companyId` (backfilled in migration `0013`) so their policies
+  need no join. A Prisma Client extension (`src/lib/tenant-guard.ts`)
+  refuses any company-scoped query that forgot its companyId
+  filter, so a missing filter fails loudly instead of silently
+  returning another company's rows. `$queryRaw`/`$executeRaw`
+  are not covered by the extension; no raw queries exist in the
+  app.
+- **Carve-outs**: published postings are public by design (the
+  `JobPosting` SELECT policy allows `status = 'PUBLISHED'`
+  without context, and a company with a published posting is
+  readable for its name); the public apply runs under the
+  posting's company context; the cron loops per company under
+  each company's context, except the orphan-CV sweep, which must
+  see every company's referenced keys and runs on the owner
+  connection; the seed and demo reset run as the owner and
+  bypass RLS.
+- **App role setup** (Neon, before migrating): the app must never
+  connect as the table owner, because owners bypass RLS.
+  ```sql
+  CREATE ROLE ergane_app LOGIN PASSWORD '<strong random password>';
+  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ergane_app;
+  GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ergane_app;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ergane_app;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ergane_app;
+  ```
+  Then set `DATABASE_URL_APP` in Vercel to a direct connection
+  string for `ergane_app` (not the `-pooler` host), and run
+  migrations `0013`–`0014`. Verify in Neon afterwards:
+  ```sql
+  SET app.current_company_id = '<company A id>';
+  SELECT count(*) FROM "Employee";           -- only A's employees
+  SET app.current_company_id = '<company B id>';
+  SELECT count(*) FROM "Employee";           -- only B's employees
+  SELECT set_config('app.current_company_id', '', false);
+  SELECT count(*) FROM "Employee";           -- 0 rows, no context
+  SELECT count(*) FROM "JobPosting" WHERE status = 'PUBLISHED'; -- public postings only
+  ```
 
 ## Attendance
 
@@ -594,7 +685,23 @@ user's company, and every mutation writes an `AuditLog` row.
 6. Add both custom domains with CNAMEs to `cname.vercel-dns.com`:
    `ergane.bvbritton.bond` (app) and `ergane-careers.bvbritton.bond`
    (careers).
-7. Run migrations: `npx prisma migrate deploy`.
+7. Run migrations: `npx prisma migrate deploy`. Deploying
+   v0.10.0 needs an ordered cutover, because migration `0013`
+   drops the old single `role`/`companyId` on `User`: the old
+   code breaks after the migration and the new code breaks
+   before it, so do the steps back to back and expect errors
+   in between. First create the `ergane_app` role in Neon (see
+   Companies above — migration `0014` grants to it, so the role
+   must exist before migrating). Then push the code, then run
+   the migration. Then flip your account to Owner on its
+   membership row — the old `UPDATE "User" SET role='OWNER'`
+   no longer works, the column is gone:
+   ```sql
+   UPDATE "CompanyMembership" SET role = 'OWNER' WHERE "userId" = (SELECT "id" FROM "User" WHERE "email" = '<owner email>');
+   ```
+   Then set `DATABASE_URL_APP` in Vercel to a direct
+   connection string for `ergane_app` (not the `-pooler` host);
+   then verify with the SQL in the Companies section.
 8. Run the seed: `npm run db:seed`.
 9. Create a private Vercel Blob store for CV uploads (Storage →
    Create Storage → Blob, Private, tick "Add a read-write token

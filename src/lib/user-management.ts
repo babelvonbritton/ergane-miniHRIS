@@ -10,12 +10,14 @@ import type {
   AuditLogWriter,
   EmployeeStore,
   InvitationLookup,
+  MembershipLookup,
   UserLookup,
 } from "./repositories";
 
 export type UserManagementDeps = {
   employees: Pick<EmployeeStore, "findById">;
   users: UserLookup;
+  memberships: MembershipLookup;
   invitations: InvitationLookup;
   audit: AuditLogWriter;
 };
@@ -29,8 +31,7 @@ export type UserManagementContext = {
 export type GrantAccessError =
   | "notFound"
   | "roleNotAllowed"
-  | "selfNotAllowed"
-  | "differentCompany";
+  | "selfNotAllowed";
 
 export type GrantAccessResult =
   | { ok: true; mode: "invitation" | "role" }
@@ -38,29 +39,34 @@ export type GrantAccessResult =
 
 // Granting access to an employee with no linked user: the role
 // goes on an invitation when the person has no account yet, and
-// changes their existing account when they already have one in
-// this company. An account in another company is left alone.
+// changes their existing membership when they already belong to
+// this company. An account in another company is no obstacle:
+// one user may belong to many companies, so the invitation for
+// this company is what brings them in here.
 export async function grantAccessToEmployee(
   deps: UserManagementDeps,
   context: UserManagementContext,
   input: { employeeId: string; role: Role },
 ): Promise<GrantAccessResult> {
   const { companyId, actorId, assignerRole } = context;
-  const { employees, users, invitations, audit } = deps;
+  const { employees, users, memberships, invitations, audit } = deps;
   const employee = await employees.findById(input.employeeId, companyId);
   if (!employee) return { ok: false, error: "notFound" };
   if (!canAssignRole(assignerRole, input.role)) {
     return { ok: false, error: "roleNotAllowed" };
   }
-  const existingUser = await users.findByEmail(employee.email);
-  if (existingUser && existingUser.companyId === companyId) {
-    if (existingUser.id === actorId) {
+  const member = await users.findByEmailInCompany(
+    employee.email,
+    companyId,
+  );
+  if (member) {
+    if (member.id === actorId) {
       return { ok: false, error: "selfNotAllowed" };
     }
-    if (!canChangeUserRole(assignerRole, existingUser.role, input.role)) {
+    if (!canChangeUserRole(assignerRole, member.role, input.role)) {
       return { ok: false, error: "roleNotAllowed" };
     }
-    await users.setRole(existingUser.id, input.role);
+    await memberships.setRole(member.id, companyId, input.role);
     await audit.write({
       actorId,
       companyId,
@@ -71,7 +77,6 @@ export async function grantAccessToEmployee(
     });
     return { ok: true, mode: "role" };
   }
-  if (existingUser) return { ok: false, error: "differentCompany" };
   await grantInvitation(
     { invitations },
     { email: employee.email, companyId, role: input.role },
@@ -99,8 +104,10 @@ export type ChangeRoleResult =
 // Changing a role touches both ends: the role the user has now
 // and the role they would get must both be assignable, so only
 // C-Level can move a Director. Nobody changes their own role.
+// The role lives on the membership in this company, so the
+// change touches only this company.
 export async function changeUserRole(
-  deps: Pick<UserManagementDeps, "users" | "audit">,
+  deps: Pick<UserManagementDeps, "users" | "memberships" | "audit">,
   context: UserManagementContext,
   input: { userId: string; role: Role },
 ): Promise<ChangeRoleResult> {
@@ -108,22 +115,24 @@ export async function changeUserRole(
   if (input.userId === actorId) {
     return { ok: false, error: "selfNotAllowed" };
   }
-  const target = await deps.users.findById(input.userId);
-  if (!target || target.companyId !== companyId) {
-    return { ok: false, error: "notFound" };
-  }
-  if (!canChangeUserRole(assignerRole, target.role, input.role)) {
+  const membership = await deps.memberships.findByUserAndCompany(
+    input.userId,
+    companyId,
+  );
+  if (!membership) return { ok: false, error: "notFound" };
+  if (!canChangeUserRole(assignerRole, membership.role, input.role)) {
     return { ok: false, error: "roleNotAllowed" };
   }
-  await deps.users.setRole(target.id, input.role);
+  await deps.memberships.setRole(input.userId, companyId, input.role);
+  const target = await deps.users.findById(input.userId);
   await deps.audit.write({
     actorId,
     companyId,
     action: "user.changeRole",
     entity: "User",
-    entityId: target.id,
-    before: { email: target.email, role: target.role },
-    after: { email: target.email, role: input.role },
+    entityId: input.userId,
+    before: { email: target?.email ?? null, role: membership.role },
+    after: { email: target?.email ?? null, role: input.role },
   });
   return { ok: true };
 }
@@ -136,9 +145,10 @@ export type SetActiveResult =
 
 // Deactivating blocks sign-in (the registration crosscheck
 // requires an active user); reactivating restores it. Nobody
-// deactivates themselves.
+// deactivates themselves. Active is account-wide: a
+// deactivated account cannot sign in to any company.
 export async function setUserActive(
-  deps: Pick<UserManagementDeps, "users" | "audit">,
+  deps: Pick<UserManagementDeps, "users" | "memberships" | "audit">,
   context: UserManagementContext,
   input: { userId: string; active: boolean },
 ): Promise<SetActiveResult> {
@@ -146,10 +156,13 @@ export async function setUserActive(
   if (input.userId === actorId) {
     return { ok: false, error: "selfNotAllowed" };
   }
+  const membership = await deps.memberships.findByUserAndCompany(
+    input.userId,
+    companyId,
+  );
+  if (!membership) return { ok: false, error: "notFound" };
   const target = await deps.users.findById(input.userId);
-  if (!target || target.companyId !== companyId) {
-    return { ok: false, error: "notFound" };
-  }
+  if (!target) return { ok: false, error: "notFound" };
   await deps.users.setActive(target.id, input.active);
   await deps.audit.write({
     actorId,

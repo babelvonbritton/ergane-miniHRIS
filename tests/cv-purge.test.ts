@@ -1,5 +1,10 @@
 import { test, expect } from "vitest";
-import { purgeExpiredPostings, type PurgeDeps } from "../src/lib/cv-purge";
+import {
+  purgeExpiredPostingsForCompany,
+  sweepOrphanCvs,
+  type OrphanSweepDeps,
+  type PurgeDeps,
+} from "../src/lib/cv-purge";
 import type { CvStorage } from "../src/lib/cv-storage";
 import type { ExpiredPosting } from "../src/lib/repositories";
 
@@ -11,6 +16,7 @@ function makeDeps(overrides: {
   deleteFails?: string[];
 }): {
   deps: PurgeDeps;
+  sweepDeps: OrphanSweepDeps;
   deleted: string[];
   cleared: { id: string; companyId: string }[];
   closed: { id: string; companyId: string }[];
@@ -40,7 +46,8 @@ function makeDeps(overrides: {
   };
   const deps: PurgeDeps = {
     postings: {
-      listExpired: async () => overrides.expired ?? [],
+      listExpired: async (companyId) =>
+        (overrides.expired ?? []).filter((p) => p.companyId === companyId),
       close: async (id, companyId) => {
         closed.push({ id, companyId });
       },
@@ -49,12 +56,6 @@ function makeDeps(overrides: {
       clearCv: async (id, companyId) => {
         cleared.push({ id, companyId });
       },
-      listCvKeys: async () =>
-        (overrides.expired ?? []).flatMap((p) =>
-          p.applicants
-            .map((a) => a.cvKey)
-            .filter((k): k is string => k !== null),
-        ),
     },
     audit: {
       write: async (entry) => {
@@ -64,7 +65,18 @@ function makeDeps(overrides: {
     },
     storage,
   };
-  return { deps, deleted, cleared, closed, audits };
+  const sweepDeps: OrphanSweepDeps = {
+    applicants: {
+      listCvKeys: async () =>
+        (overrides.expired ?? []).flatMap((p) =>
+          p.applicants
+            .map((a) => a.cvKey)
+            .filter((k): k is string => k !== null),
+        ),
+    },
+    storage,
+  };
+  return { deps, sweepDeps, deleted, cleared, closed, audits };
 }
 
 const expiredPosting: ExpiredPosting = {
@@ -85,7 +97,11 @@ test("an expired posting has its CVs deleted, keys cleared, and is closed", asyn
       { key: "cvs/posting-1/b.pdf", lastModified: new Date("2026-11-01T00:00:00Z") },
     ],
   });
-  const summary = await purgeExpiredPostings(deps, NOW);
+  const summary = await purgeExpiredPostingsForCompany(
+    deps,
+    "company-1",
+    NOW,
+  );
   expect(summary).toMatchObject({
     closedPostings: 1,
     applicantsCleared: 2,
@@ -107,6 +123,30 @@ test("an expired posting has its CVs deleted, keys cleared, and is closed", asyn
   });
 });
 
+test("the per-company purge only touches its own company's postings", async () => {
+  const other: ExpiredPosting = {
+    id: "posting-2",
+    companyId: "company-2",
+    applicants: [{ id: "a9", cvKey: "cvs/posting-2/x.pdf" }],
+  };
+  const { deps, deleted, closed } = makeDeps({
+    expired: [expiredPosting, other],
+    objects: [
+      { key: "cvs/posting-1/a.pdf", lastModified: new Date("2026-11-01T00:00:00Z") },
+      { key: "cvs/posting-1/b.pdf", lastModified: new Date("2026-11-01T00:00:00Z") },
+      { key: "cvs/posting-2/x.pdf", lastModified: new Date("2026-11-01T00:00:00Z") },
+    ],
+  });
+  const summary = await purgeExpiredPostingsForCompany(
+    deps,
+    "company-1",
+    NOW,
+  );
+  expect(summary.closedPostings).toBe(1);
+  expect(closed).toEqual([{ id: "posting-1", companyId: "company-1" }]);
+  expect(deleted).not.toContain("cvs/posting-2/x.pdf");
+});
+
 test("nothing expired means nothing is deleted or closed", async () => {
   const { deps, deleted, cleared, closed, audits } = makeDeps({
     expired: [],
@@ -116,7 +156,11 @@ test("nothing expired means nothing is deleted or closed", async () => {
       { key: "cvs/posting-1/a.pdf", lastModified: new Date("2026-12-01T09:00:00Z") },
     ],
   });
-  const summary = await purgeExpiredPostings(deps, NOW);
+  const summary = await purgeExpiredPostingsForCompany(
+    deps,
+    "company-1",
+    NOW,
+  );
   expect(summary).toMatchObject({
     closedPostings: 0,
     applicantsCleared: 0,
@@ -130,7 +174,7 @@ test("nothing expired means nothing is deleted or closed", async () => {
 });
 
 test("an old unreferenced upload is swept, a referenced or recent one is kept", async () => {
-  const { deps, deleted } = makeDeps({
+  const { sweepDeps, deleted } = makeDeps({
     expired: [expiredPosting],
     objects: [
       { key: "cvs/posting-1/a.pdf", lastModified: new Date("2026-11-01T00:00:00Z") },
@@ -141,7 +185,7 @@ test("an old unreferenced upload is swept, a referenced or recent one is kept", 
       { key: "cvs/posting-2/fresh.pdf", lastModified: new Date("2026-12-01T09:00:00Z") },
     ],
   });
-  const summary = await purgeExpiredPostings(deps, NOW);
+  const summary = await sweepOrphanCvs(sweepDeps, NOW);
   expect(summary.orphansDeleted).toBe(1);
   expect(deleted).toContain("cvs/posting-2/orphan.pdf");
   expect(deleted).not.toContain("cvs/posting-2/fresh.pdf");
@@ -156,7 +200,11 @@ test("a posting whose CVs cannot be deleted stays open for the next run", async 
     ],
     deleteFails: ["cvs/posting-1/b.pdf"],
   });
-  const summary = await purgeExpiredPostings(deps, NOW);
+  const summary = await purgeExpiredPostingsForCompany(
+    deps,
+    "company-1",
+    NOW,
+  );
   expect(summary.closedPostings).toBe(0);
   expect(summary.failures).toHaveLength(1);
   expect(deleted).toEqual(["cvs/posting-1/a.pdf"]);
@@ -172,9 +220,13 @@ test("a second run after a successful purge is a no-op", async () => {
       { key: "cvs/posting-1/b.pdf", lastModified: new Date("2026-11-01T00:00:00Z") },
     ],
   });
-  await purgeExpiredPostings(first.deps, NOW);
+  await purgeExpiredPostingsForCompany(first.deps, "company-1", NOW);
   const second = makeDeps({ expired: [], objects: [] });
-  const summary = await purgeExpiredPostings(second.deps, NOW);
+  const summary = await purgeExpiredPostingsForCompany(
+    second.deps,
+    "company-1",
+    NOW,
+  );
   expect(summary).toEqual({
     closedPostings: 0,
     applicantsCleared: 0,

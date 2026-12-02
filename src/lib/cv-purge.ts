@@ -9,6 +9,12 @@
 // that were never confirmed (no Applicant row references them)
 // are swept after a 24-hour grace period, so an in-progress
 // application is never deleted mid-upload.
+//
+// The purge runs once per company under that company's context
+// (see the cron route): the per-company pass only ever sees its
+// own postings. The orphan sweep is the exception — it must see
+// every company's referenced keys, so it runs on the owner
+// connection.
 import type { CvStorage } from "./cv-storage";
 import type {
   ApplicantStore,
@@ -18,9 +24,14 @@ import type {
 
 export type PurgeDeps = {
   postings: Pick<JobPostingStore, "listExpired" | "close">;
-  applicants: Pick<ApplicantStore, "clearCv" | "listCvKeys">;
+  applicants: Pick<ApplicantStore, "clearCv">;
   audit: AuditLogWriter;
   storage: CvStorage | null;
+};
+
+export type OrphanSweepDeps = {
+  applicants: Pick<ApplicantStore, "listCvKeys">;
+  storage: CvStorage;
 };
 
 export type PurgeSummary = {
@@ -34,8 +45,9 @@ export type PurgeSummary = {
 const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
 const CV_PREFIX = "cvs/";
 
-export async function purgeExpiredPostings(
+export async function purgeExpiredPostingsForCompany(
   deps: PurgeDeps,
+  companyId: string,
   now: Date,
 ): Promise<PurgeSummary> {
   const summary: PurgeSummary = {
@@ -45,7 +57,7 @@ export async function purgeExpiredPostings(
     orphansDeleted: 0,
     failures: [],
   };
-  const expired = await deps.postings.listExpired(now);
+  const expired = await deps.postings.listExpired(companyId, now);
   for (const posting of expired) {
     let failed = false;
     let deleted = 0;
@@ -83,21 +95,27 @@ export async function purgeExpiredPostings(
     });
     summary.closedPostings += 1;
   }
-  if (deps.storage) {
-    const referenced = new Set(await deps.applicants.listCvKeys());
-    const objects = await deps.storage.list(CV_PREFIX);
-    for (const object of objects) {
-      if (referenced.has(object.key)) continue;
-      if (object.lastModified.getTime() > now.getTime() - ORPHAN_GRACE_MS)
-        continue;
-      try {
-        await deps.storage.delete(object.key);
-        summary.orphansDeleted += 1;
-      } catch (error) {
-        summary.failures.push(
-          `could not delete orphan ${object.key}: ${error instanceof Error ? error.message : "unknown error"}`,
-        );
-      }
+  return summary;
+}
+
+export async function sweepOrphanCvs(
+  deps: OrphanSweepDeps,
+  now: Date,
+): Promise<{ orphansDeleted: number; failures: string[] }> {
+  const summary = { orphansDeleted: 0, failures: [] as string[] };
+  const referenced = new Set(await deps.applicants.listCvKeys());
+  const objects = await deps.storage.list(CV_PREFIX);
+  for (const object of objects) {
+    if (referenced.has(object.key)) continue;
+    if (object.lastModified.getTime() > now.getTime() - ORPHAN_GRACE_MS)
+      continue;
+    try {
+      await deps.storage.delete(object.key);
+      summary.orphansDeleted += 1;
+    } catch (error) {
+      summary.failures.push(
+        `could not delete orphan ${object.key}: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
     }
   }
   return summary;

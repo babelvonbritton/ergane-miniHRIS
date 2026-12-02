@@ -9,6 +9,7 @@ import {
 import type {
   EmployeeRecord,
   InvitationRecord,
+  MembershipRecord,
   UserRecord,
 } from "../src/lib/repositories";
 
@@ -16,8 +17,6 @@ const ACTOR: UserRecord = {
   id: "u-actor",
   email: "hr@contoh.id",
   name: null,
-  role: "HR",
-  companyId: "c1",
   active: true,
 };
 
@@ -39,6 +38,15 @@ function employee(overrides: Partial<EmployeeRecord> = {}): EmployeeRecord {
 function makeDeps(overrides: Partial<UserManagementDeps> = {}) {
   const employees = [employee()];
   const users: UserRecord[] = [ACTOR];
+  const memberships: MembershipRecord[] = [
+    {
+      id: "m-actor",
+      userId: "u-actor",
+      companyId: "c1",
+      role: "HR",
+      createdAt: new Date(),
+    },
+  ];
   const invitations: InvitationRecord[] = [];
   const audits: { action: string; entityId: string }[] = [];
   const deps: UserManagementDeps = {
@@ -53,17 +61,65 @@ function makeDeps(overrides: Partial<UserManagementDeps> = {}) {
         users.find((record) => record.id === id) ?? null,
       findByEmail: async (email) =>
         users.find((record) => record.email === email) ?? null,
+      findByEmailInCompany: async (email, companyId) => {
+        const user = users.find((record) => record.email === email);
+        if (!user) return null;
+        const membership = memberships.find(
+          (record) =>
+            record.userId === user.id && record.companyId === companyId,
+        );
+        if (!membership) return null;
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: membership.role,
+          active: user.active,
+        };
+      },
       listByCompany: async () => [],
       create: async () => {
         throw new Error("must not create");
       },
-      setRole: async (id, role) => {
-        const found = users.find((record) => record.id === id);
-        if (found) found.role = role;
-      },
       setActive: async (id, active) => {
         const found = users.find((record) => record.id === id);
         if (found) found.active = active;
+      },
+    },
+    memberships: {
+      listByUser: async (userId) =>
+        memberships
+          .filter((record) => record.userId === userId)
+          .map((record) => ({
+            companyId: record.companyId,
+            companyName: record.companyId,
+            role: record.role,
+            createdAt: record.createdAt,
+          })),
+      findByUserAndCompany: async (userId, companyId) =>
+        memberships.find(
+          (record) =>
+            record.userId === userId && record.companyId === companyId,
+        ) ?? null,
+      listByCompany: async (companyId) =>
+        memberships.filter((record) => record.companyId === companyId),
+      create: async (input) => {
+        const membership: MembershipRecord = {
+          id: `m-${memberships.length + 1}`,
+          userId: input.userId,
+          companyId: input.companyId,
+          role: input.role,
+          createdAt: new Date(),
+        };
+        memberships.push(membership);
+        return membership;
+      },
+      setRole: async (userId, companyId, role) => {
+        const found = memberships.find(
+          (record) =>
+            record.userId === userId && record.companyId === companyId,
+        );
+        if (found) found.role = role;
       },
     },
     invitations: {
@@ -73,6 +129,13 @@ function makeDeps(overrides: Partial<UserManagementDeps> = {}) {
         invitations.find(
           (record) =>
             record.email === email && record.expiresAt > new Date(),
+        ) ?? null,
+      findValidByEmailAndCompany: async (email, companyId) =>
+        invitations.find(
+          (record) =>
+            record.email === email &&
+            record.companyId === companyId &&
+            record.expiresAt > new Date(),
         ) ?? null,
       listByCompany: async () => [],
       create: async (input) => {
@@ -107,7 +170,7 @@ function makeDeps(overrides: Partial<UserManagementDeps> = {}) {
     },
     ...overrides,
   };
-  return { deps, employees, users, invitations, audits };
+  return { deps, employees, users, memberships, invitations, audits };
 }
 
 const context = { companyId: "c1", actorId: "u-actor", assignerRole: "HR" as const };
@@ -148,22 +211,48 @@ test("granting access refreshes an existing invitation instead of duplicating it
   );
 });
 
-test("granting access to an employee who already has an account changes their role", async () => {
-  const { deps, users } = makeDeps();
+test("granting access to an employee who already belongs to this company changes their role", async () => {
+  const { deps, users, memberships } = makeDeps();
   users.push({
     id: "u-andi",
     email: "andi@contoh.id",
     name: null,
-    role: "EMPLOYEE",
-    companyId: "c1",
     active: true,
+  });
+  memberships.push({
+    id: "m-andi",
+    userId: "u-andi",
+    companyId: "c1",
+    role: "EMPLOYEE",
+    createdAt: new Date(),
   });
   const result = await grantAccessToEmployee(deps, context, {
     employeeId: "e1",
     role: "MANAGER",
   });
   expect(result).toEqual({ ok: true, mode: "role" });
-  expect(users.find((u) => u.id === "u-andi")?.role).toBe("MANAGER");
+  expect(
+    memberships.find((m) => m.userId === "u-andi")?.role,
+  ).toBe("MANAGER");
+});
+
+test("granting access to an employee whose account belongs to another company creates an invitation here", async () => {
+  const { deps, invitations } = makeDeps();
+  // The account exists, but only in company c2.
+  deps.users = {
+    ...deps.users,
+    findByEmail: async (email) =>
+      email === "andi@contoh.id"
+        ? { id: "u-andi", email, name: null, active: true }
+        : null,
+  };
+  const result = await grantAccessToEmployee(deps, context, {
+    employeeId: "e1",
+    role: "EMPLOYEE",
+  });
+  expect(result).toEqual({ ok: true, mode: "invitation" });
+  expect(invitations).toHaveLength(1);
+  expect(invitations[0].companyId).toBe("c1");
 });
 
 test("granting a role above what the assigner may assign is refused", async () => {
@@ -187,14 +276,19 @@ test("granting access to an unknown employee is refused", async () => {
 });
 
 test("changing a role follows the both-ends rule", async () => {
-  const { deps, users, audits } = makeDeps();
+  const { deps, users, memberships, audits } = makeDeps();
   users.push({
     id: "u-andi",
     email: "andi@contoh.id",
     name: null,
-    role: "EMPLOYEE",
-    companyId: "c1",
     active: true,
+  });
+  memberships.push({
+    id: "m-andi",
+    userId: "u-andi",
+    companyId: "c1",
+    role: "EMPLOYEE",
+    createdAt: new Date(),
   });
   expect(
     await changeUserRole(deps, context, {
@@ -202,7 +296,9 @@ test("changing a role follows the both-ends rule", async () => {
       role: "MANAGER",
     }),
   ).toEqual({ ok: true });
-  expect(users.find((u) => u.id === "u-andi")?.role).toBe("MANAGER");
+  expect(
+    memberships.find((m) => m.userId === "u-andi")?.role,
+  ).toBe("MANAGER");
   expect(audits).toEqual([
     { action: "user.changeRole", entityId: "u-andi" },
   ]);
@@ -211,9 +307,14 @@ test("changing a role follows the both-ends rule", async () => {
     id: "u-dir",
     email: "dir@contoh.id",
     name: null,
-    role: "DIRECTOR",
-    companyId: "c1",
     active: true,
+  });
+  memberships.push({
+    id: "m-dir",
+    userId: "u-dir",
+    companyId: "c1",
+    role: "DIRECTOR",
+    createdAt: new Date(),
   });
   expect(
     await changeUserRole(deps, context, {
@@ -230,6 +331,29 @@ test("changing a role follows the both-ends rule", async () => {
   ).toEqual({ ok: false, error: "roleNotAllowed" });
 });
 
+test("changing a role in another company is not found", async () => {
+  const { deps, users, memberships } = makeDeps();
+  users.push({
+    id: "u-andi",
+    email: "andi@contoh.id",
+    name: null,
+    active: true,
+  });
+  memberships.push({
+    id: "m-andi",
+    userId: "u-andi",
+    companyId: "c2",
+    role: "EMPLOYEE",
+    createdAt: new Date(),
+  });
+  expect(
+    await changeUserRole(deps, context, {
+      userId: "u-andi",
+      role: "MANAGER",
+    }),
+  ).toEqual({ ok: false, error: "notFound" });
+});
+
 test("nobody changes their own role", async () => {
   const { deps } = makeDeps();
   expect(
@@ -241,14 +365,19 @@ test("nobody changes their own role", async () => {
 });
 
 test("deactivate and reactivate flip the active flag", async () => {
-  const { deps, users, audits } = makeDeps();
+  const { deps, users, memberships, audits } = makeDeps();
   users.push({
     id: "u-andi",
     email: "andi@contoh.id",
     name: null,
-    role: "EMPLOYEE",
-    companyId: "c1",
     active: true,
+  });
+  memberships.push({
+    id: "m-andi",
+    userId: "u-andi",
+    companyId: "c1",
+    role: "EMPLOYEE",
+    createdAt: new Date(),
   });
   expect(
     await setUserActive(deps, context, { userId: "u-andi", active: false }),

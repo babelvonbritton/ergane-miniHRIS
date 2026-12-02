@@ -19,6 +19,7 @@ import {
   type SettingsFormValues,
 } from "@/lib/payroll-validation";
 import { createPrismaClient } from "@/lib/prisma";
+import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import {
   PrismaAuditLogRepository,
   PrismaCompanyRepository,
@@ -38,6 +39,7 @@ export type {
 function stores() {
   const client = createPrismaClient();
   return {
+    client,
     company: new PrismaCompanyRepository(client),
     employees: new PrismaEmployeeRepository(client),
     salaries: new PrismaSalaryRepository(client),
@@ -77,7 +79,7 @@ export async function createPayrollRun(
     Number(values.month.trim()),
   );
   const end = periodEnd(period) as Date;
-  const { company, employees, salaries, payroll, audit } = stores();
+  const { client, company, employees, salaries, payroll } = stores();
   if (await payroll.findRunByPeriod(companyId, period)) {
     return { ok: false, errors: { form: "duplicate" }, values };
   }
@@ -115,26 +117,42 @@ export async function createPayrollRun(
   if (payslips.length === 0) {
     return { ok: false, errors: { form: "noSalaries" }, values };
   }
-  const run = await payroll.createRun(
-    companyId,
-    period,
-    userId,
-    payslips,
-  );
-  await audit.write({
-    actorId: userId,
-    companyId,
-    action: "payrollRun.create",
-    entity: "PayrollRun",
-    entityId: run.id,
-    after: {
-      period: run.period,
-      payslipCount: run.payslipCount,
-      totalGross: run.totalGross,
-      totalNet: run.totalNet,
-      skipped,
-    },
-  });
+  // The run and its audit row land in one transaction, so a
+  // failed audit never leaves a run with no trail. The unique
+  // index on (companyId, period) is the enforcement when two
+  // creates for the same period race: the loser gets the
+  // friendly duplicate error instead of a crash.
+  let run;
+  try {
+    run = await client.$transaction(async (tx) => {
+      const txPayroll = new PrismaPayrollRepository(tx);
+      const txAudit = new PrismaAuditLogRepository(tx);
+      const created = await txPayroll.createRun(
+        companyId,
+        period,
+        userId,
+        payslips,
+      );
+      await txAudit.write({
+        actorId: userId,
+        companyId,
+        action: "payrollRun.create",
+        entity: "PayrollRun",
+        entityId: created.id,
+        after: {
+          period: created.period,
+          payslipCount: created.payslipCount,
+          totalGross: created.totalGross,
+          totalNet: created.totalNet,
+          skipped,
+        },
+      });
+      return created;
+    });
+  } catch (error) {
+    if (!isUniqueConstraintError(error)) throw error;
+    return { ok: false, errors: { form: "duplicate" }, values };
+  }
   redirect(`/app/payroll/${run.id}`);
 }
 

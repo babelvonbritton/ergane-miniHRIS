@@ -1,12 +1,10 @@
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
-import { requireSession } from "@/lib/auth-helpers";
+import { requireCompany } from "@/lib/auth-helpers";
 import { getDashboardCounts } from "@/lib/dashboard";
 import { loadEffectiveAccess } from "@/lib/effective-access";
-import type { ModuleAccessMap } from "@/lib/feature-access";
 import { createPrismaClient } from "@/lib/prisma";
 import {
-  PrismaCompanyRepository,
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
   PrismaJobPostingRepository,
@@ -16,37 +14,29 @@ import type { DashboardCounts } from "@/lib/dashboard";
 
 export default async function DashboardPage() {
   const t = await getTranslations("dashboard");
-  const session = await requireSession();
-  const companyId = session.user.companyId;
+  const context = await requireCompany();
+  const companyId = context.companyId;
+  const companyName = context.companyName;
+  const { access } = await loadEffectiveAccess(
+    context.userId,
+    context.role,
+    companyId,
+  );
+  await connection();
+  const prisma = createPrismaClient();
   let counts: DashboardCounts | null = null;
-  let companyName: string | null = null;
-  let access: ModuleAccessMap | null = null;
-  if (companyId) {
-    await connection();
-    const prisma = createPrismaClient();
-    access = (
-      await loadEffectiveAccess(session.user.id, session.user.role, companyId)
-    ).access;
-    try {
-      companyName =
-        (await new PrismaCompanyRepository(prisma).findById(companyId))
-          ?.name ?? null;
-    } catch {
-      companyName = null;
-    }
-    try {
-      counts = await getDashboardCounts(
-        {
-          employees: new PrismaEmployeeRepository(prisma),
-          departments: new PrismaDepartmentRepository(prisma),
-          leaveRequests: new PrismaLeaveRequestRepository(prisma),
-          postings: new PrismaJobPostingRepository(prisma),
-        },
-        companyId,
-      );
-    } catch {
-      counts = null;
-    }
+  try {
+    counts = await getDashboardCounts(
+      {
+        employees: new PrismaEmployeeRepository(prisma),
+        departments: new PrismaDepartmentRepository(prisma),
+        leaveRequests: new PrismaLeaveRequestRepository(prisma),
+        postings: new PrismaJobPostingRepository(prisma),
+      },
+      companyId,
+    );
+  } catch {
+    counts = null;
   }
   if (!counts) {
     return (
@@ -63,16 +53,16 @@ export default async function DashboardPage() {
   // employee with no recruitment access, for example, never sees
   // the open-postings count.
   const stats = [
-    ...(access && access.EMPLOYEES !== "NONE"
+    ...(access.EMPLOYEES !== "NONE"
       ? [
           { label: t("employees"), value: counts.employees },
           { label: t("departments"), value: counts.departments },
         ]
       : []),
-    ...(access && access.LEAVE !== "NONE"
+    ...(access.LEAVE !== "NONE"
       ? [{ label: t("pendingLeave"), value: counts.pendingLeave }]
       : []),
-    ...(access && access.RECRUITMENT !== "NONE"
+    ...(access.RECRUITMENT !== "NONE"
       ? [{ label: t("openPostings"), value: counts.openPostings }]
       : []),
   ];

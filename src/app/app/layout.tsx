@@ -2,18 +2,22 @@ import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import AppShell from "@/components/AppShell";
+import CompanySwitcher from "@/components/CompanySwitcher";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import RoleBadge from "@/components/RoleBadge";
 import ThemeToggle from "@/components/ThemeToggle";
 import { signOutAction } from "@/lib/actions";
+import { requireCompany, requireSession } from "@/lib/auth-helpers";
+import { isOwnerAnywhere } from "@/lib/company-context";
 import { loadEffectiveAccess } from "@/lib/effective-access";
-import { requireSession } from "@/lib/auth-helpers";
 import { maskEmail } from "@/lib/mask-email";
-import { createPrismaClient } from "@/lib/prisma";
-import { PrismaCompanyRepository } from "@/lib/prisma-repositories";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
+  // Resolving the company here enters the tenant context for
+  // the whole request, so every query the page runs after this
+  // point runs under the current company.
   const session = await requireSession();
+  const context = await requireCompany();
   const tNav = await getTranslations("nav");
   const tApp = await getTranslations("app");
   const tFooter = await getTranslations("footer");
@@ -21,22 +25,18 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
   const initialCollapsed =
     cookieStore.get("ergane-sidebar")?.value === "collapsed";
-  const companyId = session.user.companyId;
-  const company = companyId
-    ? await new PrismaCompanyRepository(createPrismaClient()).findById(
-        companyId,
-      )
-    : null;
   // The sidebar only shows what this user may open. Showing a
   // link the page then refuses just flashes the user back to the
   // dashboard, so a module sits out here whenever its effective
   // level is none.
-  const { access } = companyId
-    ? await loadEffectiveAccess(session.user.id, session.user.role, companyId)
-    : { access: null };
+  const { access } = await loadEffectiveAccess(
+    context.userId,
+    context.role,
+    context.companyId,
+  );
   const links = [
     { href: "/app", label: tNav("dashboard"), icon: "dashboard" as const },
-    ...(access && access.EMPLOYEES !== "NONE"
+    ...(access.EMPLOYEES !== "NONE"
       ? [
           {
             href: "/app/employees",
@@ -45,7 +45,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    ...(access && access.ATTENDANCE !== "NONE"
+    ...(access.ATTENDANCE !== "NONE"
       ? [
           {
             href: "/app/attendance",
@@ -54,10 +54,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    ...(access && access.LEAVE !== "NONE"
+    ...(access.LEAVE !== "NONE"
       ? [{ href: "/app/leave", label: tNav("leave"), icon: "leave" as const }]
       : []),
-    ...(access && access.PAYROLL !== "NONE"
+    ...(access.PAYROLL !== "NONE"
       ? [
           {
             href: "/app/payroll",
@@ -66,7 +66,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    ...(access && access.RECRUITMENT !== "NONE"
+    ...(access.RECRUITMENT !== "NONE"
       ? [
           {
             href: "/app/recruitment",
@@ -75,7 +75,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    ...(access && access.SETTINGS !== "NONE"
+    ...(access.SETTINGS !== "NONE"
       ? [
           {
             href: "/app/settings",
@@ -89,18 +89,24 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <AppShell
       links={links}
       initialCollapsed={initialCollapsed}
+      switcher={
+        isOwnerAnywhere(context.memberships) ? (
+          <CompanySwitcher
+            memberships={context.memberships}
+            currentCompanyId={context.companyId}
+          />
+        ) : undefined
+      }
       header={
         <>
           <span className="me-auto flex min-w-0 items-center gap-2">
-            {company && (
-              <span className="max-w-40 truncate text-sm font-medium sm:max-w-64">
-                {company.name}
-              </span>
-            )}
+            <span className="max-w-40 truncate text-sm font-medium sm:max-w-64">
+              {context.companyName}
+            </span>
             <span className="truncate text-sm text-muted">
               {maskEmail(session.user.email ?? "")}
             </span>
-            <RoleBadge role={session.user.role} />
+            <RoleBadge role={context.role} />
           </span>
           <LanguageSwitcher />
           <ThemeToggle />

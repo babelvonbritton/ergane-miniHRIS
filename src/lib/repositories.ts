@@ -7,6 +7,7 @@ import type {
   PayrollStatus,
   PostingStatus,
   Prisma,
+  PrismaClient,
   ProposalStatus,
   Role,
 } from "@/generated/client";
@@ -15,29 +16,78 @@ import type { PayrollSettings, PayslipBreakdown } from "./payroll";
 
 export type { PositionAccessRow } from "./feature-access";
 
+// A Prisma client or a transaction client: repositories take
+// either, so a service can run inside the caller's transaction
+// without the repository opening its own.
+export type DbClient = PrismaClient | Prisma.TransactionClient;
+
 export type UserRecord = {
   id: string;
   email: string;
   name: string | null;
-  role: Role;
-  companyId: string | null;
   active: boolean;
 };
 
 export type NewUser = {
   email: string;
   name: string | null;
-  role: Role;
-  companyId: string;
 };
 
 export interface UserLookup {
   findById(id: string): Promise<UserRecord | null>;
   findByEmail(email: string): Promise<UserRecord | null>;
+  // The user's account inside one company, with the role they
+  // hold there: the grant and employee-creation flows read this,
+  // never the global account.
+  findByEmailInCompany(
+    email: string,
+    companyId: string,
+  ): Promise<MemberUserRecord | null>;
   listByCompany(companyId: string): Promise<CompanyUserRecord[]>;
   create(input: NewUser): Promise<UserRecord>;
-  setRole(id: string, role: Role): Promise<void>;
   setActive(id: string, active: boolean): Promise<void>;
+}
+
+// A user as a member of one company: the role lives on the
+// membership, not on the account.
+export type MemberUserRecord = {
+  id: string;
+  email: string;
+  name: string | null;
+  role: Role;
+  active: boolean;
+};
+
+export type MembershipRecord = {
+  id: string;
+  userId: string;
+  companyId: string;
+  role: Role;
+  createdAt: Date;
+};
+
+export type MembershipWithCompany = {
+  companyId: string;
+  companyName: string;
+  role: Role;
+  createdAt: Date;
+};
+
+export interface MembershipLookup {
+  listByUser(userId: string): Promise<MembershipWithCompany[]>;
+  findByUserAndCompany(
+    userId: string,
+    companyId: string,
+  ): Promise<MembershipRecord | null>;
+  listByCompany(
+    companyId: string,
+  ): Promise<{ userId: string; role: Role; createdAt: Date }[]>;
+  create(input: {
+    userId: string;
+    companyId: string;
+    role: Role;
+  }): Promise<MembershipRecord>;
+  setRole(userId: string, companyId: string, role: Role): Promise<void>;
 }
 
 export type CompanyUserRecord = {
@@ -73,6 +123,10 @@ export type NewInvitation = {
 export interface InvitationLookup {
   findById(id: string): Promise<InvitationRecord | null>;
   findValidByEmail(email: string): Promise<InvitationRecord | null>;
+  findValidByEmailAndCompany(
+    email: string,
+    companyId: string,
+  ): Promise<InvitationRecord | null>;
   listByCompany(companyId: string): Promise<InvitationRecord[]>;
   create(input: NewInvitation): Promise<InvitationRecord>;
   updateRole(id: string, role: Role, expiresAt: Date): Promise<void>;
@@ -87,6 +141,16 @@ export class RecordNotFoundError extends Error {
   constructor(entity: string) {
     super(`${entity} not found`);
     this.name = "RecordNotFoundError";
+  }
+}
+
+// Thrown when a proposal is decided after another user already
+// decided it: the mark is guarded on the PENDING status, so the
+// second decide affects zero rows.
+export class ProposalNotPendingError extends Error {
+  constructor() {
+    super("Proposal is no longer pending");
+    this.name = "ProposalNotPendingError";
   }
 }
 
@@ -407,7 +471,7 @@ export interface JobPostingStore {
     companyId: string,
     input: JobPostingInput,
   ): Promise<JobPostingDetails>;
-  listExpired(now: Date): Promise<ExpiredPosting[]>;
+  listExpired(companyId: string, now: Date): Promise<ExpiredPosting[]>;
   close(id: string, companyId: string): Promise<void>;
 }
 
@@ -459,8 +523,10 @@ export interface ApplicantStore {
   findByPostingAndEmail(
     jobPostingId: string,
     email: string,
+    companyId: string,
   ): Promise<{ id: string } | null>;
   create(
+    companyId: string,
     jobPostingId: string,
     input: {
       fullName: string;
@@ -520,6 +586,7 @@ export interface AuditLogReader {
   listByEntity(
     entity: string,
     entityId: string,
+    companyId: string,
   ): Promise<AuditHistoryEntry[]>;
   listByCompany(
     companyId: string,
@@ -615,6 +682,15 @@ export type CompanyProfileInput = {
 export interface CompanyStore {
   listIds(): Promise<string[]>;
   findById(companyId: string): Promise<CompanyRecord | null>;
+  // Creates a company with a caller-chosen id, so the creator
+  // can run the whole creation under the new company's context
+  // (see company-creation.ts).
+  create(input: {
+    id: string;
+    name: string;
+    employeeCodePrefix: string;
+    timezone: string | null;
+  }): Promise<CompanyRecord>;
   findProfile(companyId: string): Promise<CompanyProfile | null>;
   updateProfile(
     companyId: string,

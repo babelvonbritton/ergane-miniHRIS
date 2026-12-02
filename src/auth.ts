@@ -2,8 +2,10 @@ import NextAuth, { type DefaultSession } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Google from "next-auth/providers/google";
 import type { Role } from "@/generated/client";
-import { createPrismaClient } from "@/lib/prisma";
+import { createOwnerPrismaClient } from "@/lib/prisma";
+import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import {
+  PrismaCompanyMembershipRepository,
   PrismaEmployeeRepository,
   PrismaInvitationRepository,
   PrismaUserRepository,
@@ -11,10 +13,13 @@ import {
 import { acceptInvitation } from "@/lib/invitations";
 import { checkRegistration } from "@/lib/registration";
 
-const prisma = createPrismaClient();
+// The owner connection: identity is established by email here,
+// before any company is known, and the invitation check reads
+// across companies. Everything after sign-in runs on the app
+// connection under the request's company.
+const prisma = createOwnerPrismaClient();
 const users = new PrismaUserRepository(prisma);
 const invitations = new PrismaInvitationRepository(prisma);
-const employees = new PrismaEmployeeRepository(prisma);
 
 export type { Role };
 
@@ -22,8 +27,6 @@ declare module "next-auth" {
   interface Session {
     user: {
       id: string;
-      role: Role;
-      companyId: string | null;
     } & DefaultSession["user"];
   }
 }
@@ -31,8 +34,6 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     id?: string;
-    role?: Role;
-    companyId?: string | null;
   }
 }
 
@@ -62,30 +63,43 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async jwt({ token, user }): Promise<JWT> {
       if (user?.email) {
-        let dbUser = await users.findByEmail(user.email);
+        const email = user.email;
+        let dbUser = await users.findByEmail(email);
         if (!dbUser) {
           // First sign-in of an invited person: create their User
           // row from the invitation (and link their employee record
-          // by email). After this, findByEmail finds them, so the
-          // creation runs exactly once.
-          dbUser = await acceptInvitation(
-            { users, invitations, employees },
-            user.email,
-            user.name ?? undefined,
-          );
+          // by email), with the membership, in one transaction.
+          // After this, findByEmail finds them, so the creation
+          // runs exactly once; a concurrent first sign-in that
+          // created the account first surfaces as a unique
+          // violation, and the retry reads the row it made.
+          try {
+            dbUser = await prisma.$transaction(async (tx) => {
+              const txUsers = new PrismaUserRepository(tx);
+              const existing = await txUsers.findByEmail(email);
+              if (existing) return existing;
+              return acceptInvitation(
+                {
+                  users: txUsers,
+                  invitations: new PrismaInvitationRepository(tx),
+                  memberships: new PrismaCompanyMembershipRepository(tx),
+                  employees: new PrismaEmployeeRepository(tx),
+                },
+                email,
+                user.name ?? undefined,
+              );
+            });
+          } catch (error) {
+            if (!isUniqueConstraintError(error)) throw error;
+            dbUser = await users.findByEmail(email);
+          }
         }
-        if (dbUser) {
-          token.id = dbUser.id;
-          token.role = dbUser.role;
-          token.companyId = dbUser.companyId;
-        }
+        if (dbUser) token.id = dbUser.id;
       }
       return token;
     },
     async session({ session, token }) {
       if (token.id) session.user.id = token.id;
-      if (token.role) session.user.role = token.role;
-      session.user.companyId = token.companyId ?? null;
       return session;
     },
   },

@@ -8,6 +8,7 @@ import { createEmployeeRecord } from "@/lib/employee-creation";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
+  PrismaCompanyMembershipRepository,
   PrismaCompanyRepository,
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
@@ -37,6 +38,7 @@ function stores() {
     positions: new PrismaPositionRepository(client),
     companies: new PrismaCompanyRepository(client),
     users: new PrismaUserRepository(client),
+    memberships: new PrismaCompanyMembershipRepository(client),
     invitations: new PrismaInvitationRepository(client),
     audit: new PrismaAuditLogRepository(client),
   };

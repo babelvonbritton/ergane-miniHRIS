@@ -20,6 +20,14 @@ export type AuditPurgeSummary = {
 export async function purgeAuditLogs(
   deps: AuditPurgeDeps,
   keep: number = AUDIT_LOG_RETENTION,
+  // Runs the purge for one company. The cron passes a runner
+  // that enters that company's tenant context first, so the
+  // delete only ever sees its own rows; the default runs the
+  // work directly (the existing tests use it).
+  runInCompany: <T>(
+    companyId: string,
+    fn: () => Promise<T>,
+  ) => Promise<T> = async (_companyId, fn) => fn(),
 ): Promise<AuditPurgeSummary> {
   const summary: AuditPurgeSummary = {
     companiesChecked: 0,
@@ -27,9 +35,8 @@ export async function purgeAuditLogs(
   };
   for (const companyId of await deps.companies.listIds()) {
     summary.companiesChecked += 1;
-    summary.entriesDeleted += await deps.audit.purgeBeyondLimit(
-      companyId,
-      keep,
+    summary.entriesDeleted += await runInCompany(companyId, () =>
+      deps.audit.purgeBeyondLimit(companyId, keep),
     );
   }
   return summary;

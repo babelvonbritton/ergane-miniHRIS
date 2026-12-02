@@ -70,7 +70,11 @@ export default async function Page({
     "UTC";
   const canManage = access.RECRUITMENT === "MANAGE";
   const isHired = applicant.stageName === HIRED_STAGE_NAME;
-  const history = await audit.listByEntity("Applicant", applicant.id);
+  const history = await audit.listByEntity(
+    "Applicant",
+    applicant.id,
+    companyId,
+  );
   const dateFormat = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",

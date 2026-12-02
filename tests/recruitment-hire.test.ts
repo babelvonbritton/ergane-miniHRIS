@@ -118,6 +118,14 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
       },
       findTimezone: async () => null,
       findOffice: async () => null,
+      create: async (input) => ({
+        id: input.id,
+        name: input.name,
+        employeeCodePrefix: input.employeeCodePrefix,
+        officeLat: null,
+        officeLng: null,
+        officeRadiusM: null,
+      }),
       findPayrollSettings: async () => {
         throw new Error("must not read payroll settings");
       },
@@ -128,20 +136,32 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
     users: {
       findById: async () => null,
       findByEmail: async () => null,
+      findByEmailInCompany: async () => null,
       listByCompany: async () => [],
       create: async () => {
         throw new Error("must not create user");
-      },
-      setRole: async () => {
-        throw new Error("must not set role");
       },
       setActive: async () => {
         throw new Error("must not set active");
       },
     },
+    memberships: {
+      listByUser: async () => [],
+      findByUserAndCompany: async () => null,
+      listByCompany: async () => [],
+      create: async (input) => ({
+        id: "m1",
+        userId: input.userId,
+        companyId: input.companyId,
+        role: input.role,
+        createdAt: new Date(),
+      }),
+      setRole: async () => {},
+    },
     invitations: {
       findById: async () => null,
       findValidByEmail: async () => null,
+      findValidByEmailAndCompany: async () => null,
       listByCompany: async () => [],
       create: async (input) => {
         const invitation: InvitationRecord = {

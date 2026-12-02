@@ -1,7 +1,14 @@
 import "dotenv/config";
-import { createPrismaClient } from "../src/lib/prisma";
+import { createOwnerPrismaClient } from "../src/lib/prisma";
+import {
+  DEFAULT_LEAVE_TYPES,
+  DEFAULT_PIPELINE_STAGES,
+} from "../src/lib/company-creation";
 
-const prisma = createPrismaClient();
+// The seed runs as the owner connection: it creates companies
+// and users, which the app connection (and its tenant guard)
+// deliberately cannot do.
+const prisma = createOwnerPrismaClient();
 
 const COMPANY_NAME = "PT Contoh Sejahtera";
 
@@ -21,16 +28,20 @@ async function main() {
   // Owner account: super admin (platform admin) linked to the demo
   // company, so the dashboard and company features work on sign-in.
   // Upserted by email, so re-running the seed never duplicates it.
-  await prisma.user.upsert({
+  // The role lives on the membership, not on the account.
+  const owner = await prisma.user.upsert({
     where: { email: "alzamakbar2510@gmail.com" },
-    update: { role: "OWNER", companyId: company.id, active: true },
+    update: { active: true },
     create: {
       email: "alzamakbar2510@gmail.com",
       name: "Alzam A",
-      role: "OWNER",
-      companyId: company.id,
       active: true,
     },
+  });
+  await prisma.companyMembership.upsert({
+    where: { userId_companyId: { userId: owner.id, companyId: company.id } },
+    update: { role: "OWNER" },
+    create: { userId: owner.id, companyId: company.id, role: "OWNER" },
   });
 
   const departments = await Promise.all(
@@ -127,11 +138,7 @@ async function main() {
   }
 
   await Promise.all(
-    [
-      { name: "Cuti Tahunan", defaultDays: 12 },
-      { name: "Cuti Sakit", defaultDays: 10 },
-      { name: "Izin Keperluan Pribadi", defaultDays: 3 },
-    ].map((t) =>
+    DEFAULT_LEAVE_TYPES.map((t) =>
       prisma.leaveType.upsert({
         where: { companyId_name: { companyId: company.id, name: t.name } },
         update: {},
@@ -141,11 +148,7 @@ async function main() {
   );
 
   const stages = await Promise.all(
-    [
-      { name: "Applied", order: 1 },
-      { name: "Screening", order: 2 },
-      { name: "Interview", order: 3 },
-    ].map((s) =>
+    DEFAULT_PIPELINE_STAGES.map((s) =>
       prisma.applicationStage.upsert({
         where: { companyId_order: { companyId: company.id, order: s.order } },
         update: { name: s.name },
@@ -214,6 +217,7 @@ async function main() {
     if (!existing) {
       await prisma.applicant.create({
         data: {
+          companyId: company.id,
           jobPostingId: posting.id,
           fullName: a.fullName,
           email: a.email,

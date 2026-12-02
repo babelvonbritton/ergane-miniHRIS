@@ -10,6 +10,7 @@ import {
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
+  PrismaCompanyMembershipRepository,
   PrismaCompanyRepository,
   PrismaEmployeeRepository,
   PrismaInvitationRepository,
@@ -35,6 +36,7 @@ function stores() {
     company: new PrismaCompanyRepository(client),
     employees: new PrismaEmployeeRepository(client),
     users: new PrismaUserRepository(client),
+    memberships: new PrismaCompanyMembershipRepository(client),
     invitations: new PrismaInvitationRepository(client),
     audit: new PrismaAuditLogRepository(client),
   };
@@ -203,9 +205,9 @@ export async function grantEmployeeAccess(
       values,
     };
   }
-  const { employees, users, invitations, audit } = stores();
+  const { employees, users, memberships, invitations, audit } = stores();
   const result = await grantAccessToEmployee(
-    { employees, users, invitations, audit },
+    { employees, users, memberships, invitations, audit },
     { companyId, actorId: userId, assignerRole: role },
     { employeeId: values.employeeId, role: values.role as Role },
   );
@@ -239,9 +241,9 @@ export async function changeUserRoleAction(
   if (!roles.includes(target as Role)) {
     return { ok: false, errors: { role: "required" } };
   }
-  const { users, audit } = stores();
+  const { users, memberships, audit } = stores();
   const result = await changeUserRole(
-    { users, audit },
+    { users, memberships, audit },
     { companyId, actorId, assignerRole: role },
     { userId, role: target as Role },
   );
@@ -257,9 +259,9 @@ export async function setUserActiveAction(
   active: boolean,
 ): Promise<{ ok: boolean; error?: string }> {
   const { userId: actorId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
-  const { users, audit } = stores();
+  const { users, memberships, audit } = stores();
   const result = await setUserActive(
-    { users, audit },
+    { users, memberships, audit },
     { companyId, actorId, assignerRole: role },
     { userId, active },
   );

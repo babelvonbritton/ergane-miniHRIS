@@ -1,6 +1,9 @@
-import { createPrismaClient } from "../src/lib/prisma";
+import { createOwnerPrismaClient } from "../src/lib/prisma";
 
-const prisma = createPrismaClient();
+// The reset runs as the owner connection: it deletes a whole
+// company and its data, which the app connection deliberately
+// cannot do.
+const prisma = createOwnerPrismaClient();
 
 const COMPANY_NAME = "PT Contoh Sejahtera";
 
@@ -23,14 +26,10 @@ async function main() {
   const companyId = company.id;
   await prisma.$transaction([
     prisma.auditLog.deleteMany({ where: { companyId } }),
-    prisma.applicant.deleteMany({
-      where: { jobPosting: { companyId } },
-    }),
+    prisma.applicant.deleteMany({ where: { companyId } }),
     prisma.applicationStage.deleteMany({ where: { companyId } }),
     prisma.jobPosting.deleteMany({ where: { companyId } }),
-    prisma.payslip.deleteMany({
-      where: { payrollRun: { companyId } },
-    }),
+    prisma.payslip.deleteMany({ where: { companyId } }),
     prisma.payrollRun.deleteMany({ where: { companyId } }),
     prisma.salaryComponent.deleteMany({ where: { companyId } }),
     prisma.leaveRequest.deleteMany({ where: { companyId } }),
@@ -41,7 +40,10 @@ async function main() {
     prisma.department.deleteMany({ where: { companyId } }),
     prisma.invitation.deleteMany({ where: { companyId } }),
     prisma.customRole.deleteMany({ where: { companyId } }),
-    prisma.user.deleteMany({ where: { companyId } }),
+    // The memberships go with the company (the foreign key
+    // cascades); the user accounts stay, so an account that
+    // belongs to other companies keeps working. The seed
+    // re-creates the demo membership afterwards.
     prisma.company.delete({ where: { id: companyId } }),
   ]);
 

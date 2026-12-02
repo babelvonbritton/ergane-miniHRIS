@@ -120,7 +120,7 @@ function makeDeps(overrides: {
     },
     applicants: {
       findByPostingAndEmail: async () => overrides.existing ?? null,
-      create: async (_jobPostingId, input) => {
+      create: async (_companyId, _jobPostingId, input) => {
         const record: ApplicantRecord = {
           id: `applicant-${created.length + 1}`,
           fullName: input.fullName,
@@ -269,5 +269,21 @@ describe("applyForPosting", () => {
     const result = await applyForPosting(deps, postingId, input);
     expect(result.ok).toBe(true);
     expect(created[0]?.stageId).toBe("stage-1");
+  });
+
+  test("two applications racing on the same email get the duplicate error, and the loser's CV is deleted", async () => {
+    const { deps, created, deleted } = makeDeps({});
+    // The code-level duplicate check passes (no row yet), then
+    // the unique index rejects the second create.
+    const raceError = Object.assign(new Error("unique constraint"), {
+      code: "P2002",
+    });
+    deps.applicants.create = async () => {
+      throw raceError;
+    };
+    const result = await applyForPosting(deps, postingId, input);
+    expect(result).toEqual({ ok: false, error: "duplicate" });
+    expect(created).toHaveLength(0);
+    expect(deleted).toEqual([cvKey]);
   });
 });

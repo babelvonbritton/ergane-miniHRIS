@@ -4,6 +4,7 @@ import { formatDateTime } from "@/lib/attendance";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
+  PrismaCompanyMembershipRepository,
   PrismaCompanyRepository,
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
@@ -22,6 +23,7 @@ export default async function SettingsAuditLogPage() {
   const companies = new PrismaCompanyRepository(client);
   const audit = new PrismaAuditLogRepository(client);
   const users = new PrismaUserRepository(client);
+  const memberships = new PrismaCompanyMembershipRepository(client);
   const profile = await companies.findProfile(companyId);
   const timezone = profile?.timezone ?? "UTC";
   const entries = await audit.listByCompany(companyId, 100);
@@ -29,9 +31,13 @@ export default async function SettingsAuditLogPage() {
   for (const entry of entries) {
     if (actors.has(entry.actorId)) continue;
     const actor = await users.findById(entry.actorId);
+    const membership = await memberships.findByUserAndCompany(
+      entry.actorId,
+      companyId,
+    );
     actors.set(entry.actorId, {
       email: actor?.email ?? entry.actorId,
-      role: actor?.role ?? null,
+      role: membership?.role ?? null,
     });
   }
   return (

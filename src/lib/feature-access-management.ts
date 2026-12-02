@@ -9,6 +9,7 @@ import {
   canApproveProposal,
   type ModuleAccessMap,
 } from "./feature-access";
+import { ProposalNotPendingError } from "./repositories";
 import type {
   AuditLogWriter,
   EmployeeStore,
@@ -159,16 +160,27 @@ export async function decideProposal(
     return { ok: false, error: "notAllowed" };
   }
   if (input.decision === "approve") {
+    // The mark goes first: it is guarded on the PENDING status,
+    // so a concurrent approver is refused here, before any
+    // level is applied. The caller runs the whole decision in
+    // one transaction, so a failure later rolls the mark back.
+    try {
+      await deps.proposals.decide(
+        proposal.id,
+        companyId,
+        "APPROVED",
+        actorId,
+      );
+    } catch (error) {
+      if (error instanceof ProposalNotPendingError) {
+        return { ok: false, error: "notPending" };
+      }
+      throw error;
+    }
     await deps.access.upsertLevels(
       companyId,
       proposal.positionId,
       proposal.levels,
-    );
-    await deps.proposals.decide(
-      proposal.id,
-      companyId,
-      "APPROVED",
-      actorId,
     );
     await deps.audit.write({
       actorId,
@@ -194,7 +206,14 @@ export async function decideProposal(
     });
     return { ok: true };
   }
-  await deps.proposals.decide(proposal.id, companyId, "REJECTED", actorId);
+  try {
+    await deps.proposals.decide(proposal.id, companyId, "REJECTED", actorId);
+  } catch (error) {
+    if (error instanceof ProposalNotPendingError) {
+      return { ok: false, error: "notPending" };
+    }
+    throw error;
+  }
   await deps.audit.write({
     actorId,
     companyId,

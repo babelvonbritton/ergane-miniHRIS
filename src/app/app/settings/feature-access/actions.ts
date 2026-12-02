@@ -10,6 +10,7 @@ import {
   proposeFeatureAccess,
 } from "@/lib/feature-access-management";
 import { createPrismaClient } from "@/lib/prisma";
+import type { DbClient } from "@/lib/repositories";
 import {
   PrismaAuditLogRepository,
   PrismaEmployeeRepository,
@@ -21,11 +22,24 @@ import {
 function stores() {
   const client = createPrismaClient();
   return {
+    client,
     positions: new PrismaPositionRepository(client),
     employees: new PrismaEmployeeRepository(client),
     access: new PrismaPositionFeatureAccessRepository(client),
     proposals: new PrismaFeatureAccessProposalRepository(client),
     audit: new PrismaAuditLogRepository(client),
+  };
+}
+
+// The same five stores backed by a transaction client, so the
+// service's reads and writes all land in one transaction.
+function txStores(tx: DbClient) {
+  return {
+    positions: new PrismaPositionRepository(tx),
+    employees: new PrismaEmployeeRepository(tx),
+    access: new PrismaPositionFeatureAccessRepository(tx),
+    proposals: new PrismaFeatureAccessProposalRepository(tx),
+    audit: new PrismaAuditLogRepository(tx),
   };
 }
 
@@ -66,10 +80,13 @@ export async function savePositionAccess(
     role,
     companyId,
   );
-  const result = await proposeFeatureAccess(
-    stores(),
-    { companyId, actorId: userId, actorRole: role, actorAccess },
-    { positionId, levels },
+  const { client } = stores();
+  const result = await client.$transaction(async (tx) =>
+    proposeFeatureAccess(
+      txStores(tx),
+      { companyId, actorId: userId, actorRole: role, actorAccess },
+      { positionId, levels },
+    ),
   );
   if (!result.ok) {
     return { ok: false, mode: null, errors: { form: result.error } };
@@ -89,10 +106,13 @@ export async function decideProposalAction(
     role,
     companyId,
   );
-  const result = await decideProposal(
-    stores(),
-    { companyId, actorId: userId, actorRole: role, actorAccess },
-    { proposalId, decision },
+  const { client } = stores();
+  const result = await client.$transaction(async (tx) =>
+    decideProposal(
+      txStores(tx),
+      { companyId, actorId: userId, actorRole: role, actorAccess },
+      { proposalId, decision },
+    ),
   );
   if (!result.ok) return { ok: false, error: result.error };
   revalidatePath("/app/settings/feature-access");

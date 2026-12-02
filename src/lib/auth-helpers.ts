@@ -2,6 +2,11 @@ import { redirect } from "next/navigation";
 import type { Session } from "next-auth";
 import { auth, type Role } from "@/auth";
 import type { FeatureLevel, FeatureModule } from "@/generated/client";
+import {
+  isOwnerAnywhere,
+  resolveCompanyContext,
+  type CompanyContext,
+} from "./company-context";
 import { loadEffectiveAccess } from "./effective-access";
 import {
   canAdministerLeave,
@@ -9,29 +14,36 @@ import {
   type ModuleAccessMap,
 } from "./feature-access";
 
+export type { CompanyContext };
+
 export async function requireSession(): Promise<Session> {
   const session = await auth();
   if (!session) redirect("/login");
   return session;
 }
 
+// The role comes from the membership in the current company,
+// not from the session: one account can hold a different role
+// in each company it belongs to.
 export async function requireRole(...roles: Role[]): Promise<Session> {
   const session = await requireSession();
-  if (!roles.includes(session.user.role)) redirect("/not-registered");
+  const context = await resolveCompanyContext(session.user.id);
+  if (!roles.includes(context.role)) redirect("/not-registered");
   return session;
 }
 
-export type CompanyContext = {
-  userId: string;
-  role: Role;
-  companyId: string;
-};
-
 export async function requireCompany(): Promise<CompanyContext> {
   const session = await requireSession();
-  const companyId = session.user.companyId;
-  if (!companyId) redirect("/app");
-  return { userId: session.user.id, role: session.user.role, companyId };
+  return resolveCompanyContext(session.user.id);
+}
+
+// Only a user who holds OWNER in at least one company may
+// create a company or see the switcher; everyone else goes
+// back to the dashboard.
+export async function requireOwnerAnywhere(): Promise<CompanyContext> {
+  const context = await requireCompany();
+  if (!isOwnerAnywhere(context.memberships)) redirect("/app");
+  return context;
 }
 
 export type AccessContext = CompanyContext & {

@@ -36,12 +36,17 @@ export default function AppShell({
   links,
   initialCollapsed,
   header,
+  switcher,
   footer,
   children,
 }: {
   links: NavLink[];
   initialCollapsed: boolean;
   header: ReactNode;
+  // The company switcher, rendered at the start of the header;
+  // only present for users who hold OWNER in at least one
+  // company (the layout decides).
+  switcher?: ReactNode;
   footer: ReactNode;
   children: ReactNode;
 }) {
@@ -102,6 +107,7 @@ export default function AppShell({
       </div>
       <div className="flex min-h-dvh min-w-0 flex-col">
         <header className="flex flex-wrap items-center justify-end gap-2 border-b border-border p-3">
+          {switcher}
           {header}
         </header>
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
