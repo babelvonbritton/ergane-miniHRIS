@@ -360,6 +360,14 @@ export interface LeaveStore {
     companyId: string,
     filters: LeaveFilters,
   ): Promise<PageResult<LeaveRequestRecord>>;
+  // Requests overlapping a date range, for the dashboard's
+  // monthly leave statistics (no pagination: one month of
+  // requests is the aggregation input, not a list).
+  listInRange(
+    companyId: string,
+    start: Date,
+    end: Date,
+  ): Promise<LeaveRequestRecord[]>;
   listByEmployee(
     companyId: string,
     employeeId: string,
@@ -654,6 +662,11 @@ export type AttendanceListOptions = {
   pageSize?: number;
 };
 
+export type CheckInRow = {
+  employeeId: string;
+  checkedInAt: Date;
+};
+
 export interface AttendanceStore {
   listByDay(
     companyId: string,
@@ -661,6 +674,13 @@ export interface AttendanceStore {
     end: Date,
     options?: AttendanceListOptions,
   ): Promise<PageResult<AttendanceRecord>>;
+  // The month's check-ins, light rows only: the dashboard
+  // aggregates present/absent days per employee from these.
+  listCheckInsByRange(
+    companyId: string,
+    start: Date,
+    end: Date,
+  ): Promise<CheckInRow[]>;
   listByEmployee(
     companyId: string,
     employeeId: string,

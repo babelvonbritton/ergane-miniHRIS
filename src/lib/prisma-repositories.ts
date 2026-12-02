@@ -1446,6 +1446,23 @@ export class PrismaLeaveRepository implements LeaveStore {
     );
   }
 
+  async listInRange(
+    companyId: string,
+    start: Date,
+    end: Date,
+  ): Promise<LeaveRequestRecord[]> {
+    const rows = await this.client.leaveRequest.findMany({
+      where: {
+        companyId,
+        startDate: { lte: end },
+        endDate: { gte: start },
+      },
+      select: leaveRequestSelect,
+      orderBy: { startDate: "desc" },
+    });
+    return rows.map(toLeaveRequestRecord);
+  }
+
   async listByEmployee(
     companyId: string,
     employeeId: string,
@@ -1679,6 +1696,21 @@ export class PrismaAttendanceRepository implements AttendanceStore {
       () => this.client.attendanceRecord.count({ where }),
       { page: options?.page, pageSize: options?.pageSize },
     );
+  }
+
+  async listCheckInsByRange(
+    companyId: string,
+    start: Date,
+    end: Date,
+  ): Promise<{ employeeId: string; checkedInAt: Date }[]> {
+    return this.client.attendanceRecord.findMany({
+      where: {
+        companyId,
+        checkedInAt: { gte: start, lt: end },
+      },
+      select: { employeeId: true, checkedInAt: true },
+      orderBy: { checkedInAt: "asc" },
+    });
   }
 
   async listByEmployee(

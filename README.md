@@ -704,7 +704,8 @@ at all; the membership is the only thing that changed shape.
    then verify with the SQL in the Companies section.
    v0.10.1 needs no migration and no new env var: pull the code
    and redeploy. v0.10.2 is the same: pull the code and redeploy.
-   v0.11.0 is the same: pull the code and redeploy.
+   v0.11.0 is the same: pull the code and redeploy. v0.12.0 is
+   the same: pull the code and redeploy.
 8. Run the seed: `npm run db:seed`.
 9. Create a private Vercel Blob store for CV uploads (Storage →
    Create Storage → Blob, Private, tick "Add a read-write token
