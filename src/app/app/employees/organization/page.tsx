@@ -1,12 +1,14 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaDepartmentRepository,
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
 import {
   DepartmentRow,
   NewDepartmentForm,
@@ -14,17 +16,33 @@ import {
   PositionRow,
 } from "./OrganizationForms";
 
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ deptPage?: string; posPage?: string }>;
+}) {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   enterTenantContext({ userId, companyId });
+  const params = await searchParams;
   const t = await getTranslations("employees");
   const client = createPrismaClient();
   const departments = new PrismaDepartmentRepository(client);
   const positions = new PrismaPositionRepository(client);
-  const [departmentRows, positionRows] = await Promise.all([
+  const deptPage = parsePage(params.deptPage);
+  const posPage = parsePage(params.posPage);
+  const [departmentPage, positionPage, allDepartments] = await Promise.all([
+    departments.listByCompany(companyId, { page: deptPage, pageSize: PAGE_SIZE }),
+    positions.listByCompany(companyId, { page: posPage, pageSize: PAGE_SIZE }),
+    // The position forms need every department as picker options,
+    // not just the rendered page.
     departments.listByCompany(companyId),
-    positions.listByCompany(companyId),
   ]);
+  const departmentRows = departmentPage.items;
+  const positionRows = positionPage.items;
+  const departmentOptions = allDepartments.items.map((department) => ({
+    id: department.id,
+    name: department.name,
+  }));
   return (
     <div>
       <Link
@@ -52,15 +70,17 @@ export default async function Page() {
             ))}
           </ul>
         )}
+        <Pagination
+          page={departmentPage.page}
+          total={departmentPage.total}
+          basePath="/app/employees/organization"
+          params={{ posPage: params.posPage }}
+          paramName="deptPage"
+        />
       </section>
       <section className="mt-10">
         <h2 className="text-lg font-semibold">{t("positions")}</h2>
-        <NewPositionForm
-          departments={departmentRows.map((row) => ({
-            id: row.id,
-            name: row.name,
-          }))}
-        />
+        <NewPositionForm departments={departmentOptions} />
         {positionRows.length === 0 ? (
           <p className="mt-6 text-muted">{t("empty")}</p>
         ) : (
@@ -72,14 +92,18 @@ export default async function Page() {
                 name={row.name}
                 departmentId={row.departmentId}
                 employeeCount={row.employeeCount}
-                departments={departmentRows.map((department) => ({
-                  id: department.id,
-                  name: department.name,
-                }))}
+                departments={departmentOptions}
               />
             ))}
           </ul>
         )}
+        <Pagination
+          page={positionPage.page}
+          total={positionPage.total}
+          basePath="/app/employees/organization"
+          params={{ deptPage: params.deptPage }}
+          paramName="posPage"
+        />
       </section>
     </div>
   );

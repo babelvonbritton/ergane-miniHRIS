@@ -2,7 +2,6 @@ import { test, expect } from "vitest";
 import {
   validateApplyForm,
   validateHireForm,
-  validateNotesForm,
   validatePostingForm,
   type ApplyFormValues,
   type HireFormValues,
@@ -132,14 +131,6 @@ test("hire form requires department, position and a valid join date", () => {
   });
   expect(validateHireForm({ ...validHire, role: "SUPERUSER" })).toEqual({
     role: "invalid",
-  });
-});
-
-test("notes are optional but bounded", () => {
-  expect(validateNotesForm({ notes: "" })).toEqual({});
-  expect(validateNotesForm({ notes: "Strong portfolio." })).toEqual({});
-  expect(validateNotesForm({ notes: "x".repeat(1001) })).toEqual({
-    notes: "tooLong",
   });
 });
 

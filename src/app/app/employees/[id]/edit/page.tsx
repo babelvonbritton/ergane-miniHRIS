@@ -24,11 +24,13 @@ export default async function Page({
   const employees = new PrismaEmployeeRepository(client);
   const departments = new PrismaDepartmentRepository(client);
   const positions = new PrismaPositionRepository(client);
-  const [record, departmentRows, positionRows] = await Promise.all([
+  const [record, departmentsPage, positionsPage] = await Promise.all([
     employees.findById(id, companyId),
     departments.listByCompany(companyId),
     positions.listByCompany(companyId),
   ]);
+  const departmentRows = departmentsPage.items;
+  const positionRows = positionsPage.items;
   if (!record) notFound();
   return (
     <div>

@@ -1,31 +1,49 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
+import { buildPaycheckDocument, paycheckLabels } from "@/lib/paycheck";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import {
+  PrismaCompanyRepository,
   PrismaEmployeeRepository,
   PrismaPayrollRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
+import PaycheckPreview from "@/components/PaycheckPreview";
 import StatusPill from "./StatusPill";
 
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const { userId, role, companyId, access } = await requireModuleAccess("PAYROLL", "VIEW");
   enterTenantContext({ userId, companyId });
+  const params = await searchParams;
   const t = await getTranslations("payroll");
   const locale = await getLocale();
   const client = createPrismaClient();
+  const companies = new PrismaCompanyRepository(client);
   const employees = new PrismaEmployeeRepository(client);
   const payroll = new PrismaPayrollRepository(client);
   const canManage = access.PAYROLL === "MANAGE";
   const isEmployee = role === "EMPLOYEE";
+  const page = parsePage(params.page);
 
   if (isEmployee) {
     const own = await employees.findByUserId(userId, companyId);
-    const slips = own
-      ? await payroll.listPayslipsByEmployee(companyId, own.id)
-      : [];
+    const companyName =
+      (await companies.findProfile(companyId))?.name ?? "";
+    const slipPage = own
+      ? await payroll.listPayslipsByEmployee(companyId, own.id, {
+          page,
+          pageSize: PAGE_SIZE,
+        })
+      : { items: [], total: 0, page: 1 };
+    const slips = slipPage.items;
     return (
       <div>
         <h1 className="text-2xl font-bold">{t("myPayslips")}</h1>
@@ -38,11 +56,11 @@ export default async function Page() {
             {slips.map((slip) => (
               <li
                 key={slip.id}
-                className="rounded-xl border border-border bg-surface"
+                className="flex items-center gap-2 rounded-xl border border-border bg-surface"
               >
                 <Link
                   href={`/app/payroll/payslip/${slip.id}`}
-                  className="block rounded-xl p-5 hover:bg-border/25 motion-safe:transition-colors"
+                  className="block min-w-0 flex-1 rounded-xl p-5 hover:bg-border/25 motion-safe:transition-colors"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -65,15 +83,41 @@ export default async function Page() {
                     />
                   </div>
                 </Link>
+                {slip.runStatus === "FINALIZED" && (
+                  <div className="shrink-0 pr-4">
+                    <PaycheckPreview
+                      document={buildPaycheckDocument({
+                        companyName,
+                        employeeName: own.fullName,
+                        employeeCode: own.employeeCode,
+                        period: slip.period,
+                        periodLabel: formatPeriod(slip.period, locale),
+                        breakdown: slip.breakdown,
+                        labels: paycheckLabels(t),
+                        formatAmount: (amount) => formatIDR(amount, locale),
+                      })}
+                    />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         )}
+        <Pagination
+          page={slipPage.page}
+          total={slipPage.total}
+          basePath="/app/payroll"
+          params={{}}
+        />
       </div>
     );
   }
 
-  const runs = await payroll.listRunsByCompany(companyId);
+  const runPage = await payroll.listRunsByCompany(companyId, {
+    page,
+    pageSize: PAGE_SIZE,
+  });
+  const runs = runPage.items;
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -140,6 +184,12 @@ export default async function Page() {
           ))}
         </ul>
       )}
+      <Pagination
+        page={runPage.page}
+        total={runPage.total}
+        basePath="/app/payroll"
+        params={{}}
+      />
     </div>
   );
 }

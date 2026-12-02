@@ -79,7 +79,7 @@ function makeStores() {
       },
     },
     leaveTypes: {
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       findById: async () => null,
       findByName: async () => null,
       create: async (companyId, name, defaultDays) => {

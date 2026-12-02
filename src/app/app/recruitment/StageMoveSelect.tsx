@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { moveApplicant } from "./actions";
+import { stageLabelKey } from "@/lib/stages";
 import Select from "@/components/Select";
 
 export default function StageMoveSelect({
@@ -15,6 +16,7 @@ export default function StageMoveSelect({
   currentStageId: string;
 }) {
   const t = useTranslations("recruitment");
+  const tStages = useTranslations("stages");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | undefined>();
   const [value, setValue] = useState(currentStageId);
@@ -45,11 +47,14 @@ export default function StageMoveSelect({
           });
         }}
       >
-        {stages.map((stage) => (
-          <option key={stage.id} value={stage.id}>
-            {stage.name}
-          </option>
-        ))}
+        {stages.map((stage) => {
+          const key = stageLabelKey(stage.name);
+          return (
+            <option key={stage.id} value={stage.id}>
+              {key ? tStages(key) : stage.name}
+            </option>
+          );
+        })}
       </Select>
       {error && (
         <p role="alert" className="text-sm text-danger">

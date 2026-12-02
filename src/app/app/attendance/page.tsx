@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { dayRange, formatDate, formatTime } from "@/lib/attendance";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAttendanceRepository,
@@ -10,12 +11,18 @@ import {
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
 import CheckInCard from "./CheckInCard";
+import Pagination from "@/components/Pagination";
 
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const t = await getTranslations("attendance");
   const locale = await getLocale();
   const { userId, companyId, access } = await requireModuleAccess("ATTENDANCE", "VIEW");
   enterTenantContext({ userId, companyId });
+  const params = await searchParams;
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const attendance = new PrismaAttendanceRepository(client);
@@ -25,24 +32,32 @@ export default async function Page() {
   const { start, end } = dayRange(new Date());
   const own = await employees.findByUserId(userId, companyId);
   const manage = access.ATTENDANCE === "MANAGE";
-  const today = await attendance.listByDay(companyId, start, end);
+  const page = parsePage(params.page);
   const open = own
-    ? (today.find((r) => r.employeeId === own.id && !r.checkedOutAt) ??
-      null)
+    ? await attendance.findOpen(companyId, own.id, start, end)
     : null;
-  const lastDone = own
-    ? (today
-        .filter((r) => r.employeeId === own.id && r.checkedOutAt)
-        .at(-1) ?? null)
-    : null;
-  const roster = manage
-    ? (await employees.listByCompany(companyId, { status: "ACTIVE" })).map(
-        (employee) => ({
-          employee,
-          records: today.filter((r) => r.employeeId === employee.id),
-        }),
-      )
+  const ownToday = own
+    ? await attendance.listByEmployee(companyId, own.id, start, end)
     : [];
+  const lastDone = ownToday.find((r) => r.checkedOutAt) ?? null;
+  const employeePage = manage
+    ? await employees.listByCompany(companyId, {
+        status: "ACTIVE",
+        page,
+        pageSize: PAGE_SIZE,
+      })
+    : { items: [], total: 0, page: 1 };
+  const rosterRecords = manage
+    ? (
+        await attendance.listByDay(companyId, start, end, {
+          employeeIds: employeePage.items.map((employee) => employee.id),
+        })
+      ).items
+    : [];
+  const roster = employeePage.items.map((employee) => ({
+    employee,
+    records: rosterRecords.filter((r) => r.employeeId === employee.id),
+  }));
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-6">
@@ -116,6 +131,12 @@ export default async function Page() {
               })}
             </ul>
           )}
+          <Pagination
+            page={employeePage.page}
+            total={employeePage.total}
+            basePath="/app/attendance"
+            params={{}}
+          />
         </section>
       )}
     </main>

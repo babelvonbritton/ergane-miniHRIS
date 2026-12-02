@@ -28,9 +28,9 @@ export async function GET(): Promise<Response> {
   }
   const client = createPrismaClient();
   const audit = new PrismaAuditLogRepository(client);
-  const entries = await audit.listByCompany(
+  const { items: entries } = await audit.listByCompany(
     companyId,
-    AUDIT_LOG_RETENTION,
+    { limit: AUDIT_LOG_RETENTION },
   );
   const ndjson = entries
     .map((entry) =>

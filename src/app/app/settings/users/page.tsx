@@ -1,6 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { assignableRoles } from "@/lib/access";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaCompanyRepository,
@@ -9,14 +10,20 @@ import {
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
 import SettingsNav from "../SettingsNav";
 import GrantAccessForm from "./GrantAccessForm";
 import InvitationRow from "./InvitationRow";
 import UserRow from "./UserRow";
 
-export default async function SettingsUsersPage() {
+export default async function SettingsUsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ usersPage?: string; invPage?: string }>;
+}) {
   const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
   enterTenantContext({ userId, companyId });
+  const params = await searchParams;
   const t = await getTranslations("settings");
   const locale = await getLocale();
   const client = createPrismaClient();
@@ -24,12 +31,16 @@ export default async function SettingsUsersPage() {
   const employees = new PrismaEmployeeRepository(client);
   const users = new PrismaUserRepository(client);
   const invitations = new PrismaInvitationRepository(client);
-  const [profile, userList, pending, withoutAccess] = await Promise.all([
+  const usersPage = parsePage(params.usersPage);
+  const invPage = parsePage(params.invPage);
+  const [profile, userPage, invitationPage, withoutAccess] = await Promise.all([
     companies.findProfile(companyId),
-    users.listByCompany(companyId),
-    invitations.listByCompany(companyId),
+    users.listByCompany(companyId, { page: usersPage, pageSize: PAGE_SIZE }),
+    invitations.listByCompany(companyId, { page: invPage, pageSize: PAGE_SIZE }),
     employees.listWithoutUser(companyId),
   ]);
+  const userList = userPage.items;
+  const pending = invitationPage.items;
   const timezone = profile?.timezone ?? "UTC";
   const roles = assignableRoles(role);
   return (
@@ -59,6 +70,13 @@ export default async function SettingsUsersPage() {
             ))}
           </ul>
         )}
+        <Pagination
+          page={userPage.page}
+          total={userPage.total}
+          basePath="/app/settings/users"
+          params={{ invPage: params.invPage }}
+          paramName="usersPage"
+        />
       </section>
       <section className="mt-8">
         <h2 className="text-lg font-medium">{t("pendingInvitations")}</h2>
@@ -76,6 +94,13 @@ export default async function SettingsUsersPage() {
             ))}
           </ul>
         )}
+        <Pagination
+          page={invitationPage.page}
+          total={invitationPage.total}
+          basePath="/app/settings/users"
+          params={{ usersPage: params.usersPage }}
+          paramName="invPage"
+        />
       </section>
     </div>
   );

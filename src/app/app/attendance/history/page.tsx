@@ -6,6 +6,7 @@ import {
   toDateInput,
 } from "@/lib/attendance";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAttendanceRepository,
@@ -14,13 +15,14 @@ import {
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
 import DatePicker from "@/components/DatePicker";
+import Pagination from "@/components/Pagination";
 import Select from "@/components/Select";
 import HistoryDeleteButton from "./HistoryDeleteButton";
 
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; employeeId?: string }>;
+  searchParams: Promise<{ date?: string; employeeId?: string; page?: string }>;
 }) {
   const t = await getTranslations("attendance");
   const locale = await getLocale();
@@ -38,16 +40,24 @@ export default async function Page({
   const date = params.date ?? toDateInput(new Date(), timezone);
   const { start, end } = dayRange(new Date(`${date}T00:00:00.000Z`));
   const employeeId = manage ? (params.employeeId ?? "") : (own?.id ?? "");
-  const records = manage
-    ? (await attendance.listByDay(companyId, start, end)).filter(
-        (record) => !employeeId || record.employeeId === employeeId,
-      )
-    : own
+  const page = parsePage(params.page);
+  const managed = manage
+    ? await attendance.listByDay(companyId, start, end, {
+        employeeIds: employeeId ? [employeeId] : undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      })
+    : null;
+  const ownRecords =
+    !manage && own
       ? await attendance.listByEmployee(companyId, own.id, start, end)
       : [];
-  const allEmployees = manage
+  const records = managed?.items ?? ownRecords;
+  const total = managed?.total ?? ownRecords.length;
+  const currentPage = managed?.page ?? 1;
+  const { items: allEmployees } = manage
     ? await employees.listByCompany(companyId, { status: "ACTIVE" })
-    : [];
+    : { items: [] };
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-6">
@@ -149,6 +159,12 @@ export default async function Page({
           ))}
         </ul>
       )}
+      <Pagination
+        page={currentPage}
+        total={total}
+        basePath="/app/attendance/history"
+        params={{ date: params.date, employeeId: params.employeeId }}
+      />
     </main>
   );
 }

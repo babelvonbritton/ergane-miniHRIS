@@ -17,12 +17,13 @@ export default async function Page() {
   const client = createPrismaClient();
   const companies = new PrismaCompanyRepository(client);
   const employees = new PrismaEmployeeRepository(client);
-  const [timezone, active] = await Promise.all([
+  const [timezone, employeesPage] = await Promise.all([
     companies.findTimezone(companyId),
     employees.listByCompany(companyId, {
       status: "ACTIVE",
     }),
   ]);
+  const active = employeesPage.items;
   const zone = timezone ?? "UTC";
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-6">

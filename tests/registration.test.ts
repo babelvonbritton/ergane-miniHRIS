@@ -14,7 +14,7 @@ function fakeUsers(records: UserRecord[]): UserLookup {
     findByEmail: async (email) =>
       records.find((record) => record.email === email) ?? null,
     findByEmailInCompany: async () => null,
-    listByCompany: async () => [],
+    listByCompany: async () => ({ items: [], total: 0, page: 1 }),
     create: async () => {
       throw new Error("fake users cannot create");
     },
@@ -39,8 +39,12 @@ function fakeInvitations(records: InvitationRecord[]): InvitationLookup {
           record.companyId === companyId &&
           record.expiresAt > new Date(),
       ) ?? null,
-    listByCompany: async (companyId) =>
-      records.filter((record) => record.companyId === companyId),
+    listByCompany: async (companyId) => {
+      const items = records.filter(
+        (record) => record.companyId === companyId,
+      );
+      return { items, total: items.length, page: 1 };
+    },
     create: async () => {
       throw new Error("fake invitations cannot create");
     },

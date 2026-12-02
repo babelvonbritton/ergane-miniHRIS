@@ -19,7 +19,7 @@ export default async function Page() {
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const salaries = new PrismaSalaryRepository(client);
-  const active = await employees.listByCompany(companyId, {
+  const { items: active } = await employees.listByCompany(companyId, {
     status: "ACTIVE",
   });
   const salaryRows = await salaries.listByCompany(companyId);

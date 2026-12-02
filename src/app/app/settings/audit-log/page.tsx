@@ -1,6 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { requireModuleAccess } from "@/lib/auth-helpers";
 import { formatDateTime } from "@/lib/attendance";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
@@ -9,6 +10,7 @@ import {
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
 import RoleBadge from "@/components/RoleBadge";
 import type { Role } from "@/generated/client";
 import SettingsNav from "../SettingsNav";
@@ -16,9 +18,14 @@ import SettingsNav from "../SettingsNav";
 const inputClass =
   "rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95";
 
-export default async function SettingsAuditLogPage() {
+export default async function SettingsAuditLogPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const { userId, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
   enterTenantContext({ userId, companyId });
+  const params = await searchParams;
   const t = await getTranslations("settings");
   const locale = await getLocale();
   const client = createPrismaClient();
@@ -28,7 +35,12 @@ export default async function SettingsAuditLogPage() {
   const memberships = new PrismaCompanyMembershipRepository(client);
   const profile = await companies.findProfile(companyId);
   const timezone = profile?.timezone ?? "UTC";
-  const entries = await audit.listByCompany(companyId, 100);
+  const page = parsePage(params.page);
+  const entryPage = await audit.listByCompany(companyId, {
+    page,
+    pageSize: PAGE_SIZE,
+  });
+  const entries = entryPage.items;
   const actors = new Map<string, { email: string; role: Role | null }>();
   for (const entry of entries) {
     if (actors.has(entry.actorId)) continue;
@@ -80,6 +92,12 @@ export default async function SettingsAuditLogPage() {
           })}
         </ul>
       )}
+      <Pagination
+        page={entryPage.page}
+        total={entryPage.total}
+        basePath="/app/settings/audit-log"
+        params={{}}
+      />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import type {
   Role,
 } from "@/generated/client";
 import type { PositionAccessRow } from "./feature-access";
+import type { PageResult, PaginationOptions } from "./pagination";
 import type { PayrollSettings, PayslipBreakdown } from "./payroll";
 
 export type { PositionAccessRow } from "./feature-access";
@@ -43,7 +44,10 @@ export interface UserLookup {
     email: string,
     companyId: string,
   ): Promise<MemberUserRecord | null>;
-  listByCompany(companyId: string): Promise<CompanyUserRecord[]>;
+  listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<CompanyUserRecord>>;
   create(input: NewUser): Promise<UserRecord>;
   setActive(id: string, active: boolean): Promise<void>;
 }
@@ -127,7 +131,10 @@ export interface InvitationLookup {
     email: string,
     companyId: string,
   ): Promise<InvitationRecord | null>;
-  listByCompany(companyId: string): Promise<InvitationRecord[]>;
+  listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<InvitationRecord>>;
   create(input: NewInvitation): Promise<InvitationRecord>;
   updateRole(id: string, role: Role, expiresAt: Date): Promise<void>;
   accept(id: string): Promise<void>;
@@ -174,7 +181,7 @@ export interface EmployeeStore {
   listByCompany(
     companyId: string,
     filters: EmployeeFilters,
-  ): Promise<EmployeeRecord[]>;
+  ): Promise<PageResult<EmployeeRecord>>;
   // Employees with no linked account: the grant-access picker.
   listWithoutUser(companyId: string): Promise<EmployeeWithoutUser[]>;
   // Everyone holding one position, with the role their account
@@ -228,6 +235,8 @@ export type EmployeeFilters = {
   query?: string;
   status?: EmploymentStatus;
   departmentId?: string;
+  page?: number;
+  pageSize?: number;
 };
 
 export type EmployeeInput = {
@@ -248,7 +257,10 @@ export type DepartmentRecord = {
 
 export interface DepartmentStore {
   countByCompany(companyId: string): Promise<number>;
-  listByCompany(companyId: string): Promise<DepartmentRecord[]>;
+  listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<DepartmentRecord>>;
   findById(
     id: string,
     companyId: string,
@@ -278,7 +290,10 @@ export type PositionRecord = {
 };
 
 export interface PositionStore {
-  listByCompany(companyId: string): Promise<PositionRecord[]>;
+  listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<PositionRecord>>;
   findById(
     id: string,
     companyId: string,
@@ -336,17 +351,20 @@ export type LeaveRequestInput = {
 export type LeaveFilters = {
   status?: LeaveStatus;
   employeeId?: string;
+  page?: number;
+  pageSize?: number;
 };
 
 export interface LeaveStore {
   listByCompany(
     companyId: string,
     filters: LeaveFilters,
-  ): Promise<LeaveRequestRecord[]>;
+  ): Promise<PageResult<LeaveRequestRecord>>;
   listByEmployee(
     companyId: string,
     employeeId: string,
-  ): Promise<LeaveRequestRecord[]>;
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<LeaveRequestRecord>>;
   findById(id: string, companyId: string): Promise<LeaveRequestRecord | null>;
   create(
     companyId: string,
@@ -375,7 +393,10 @@ export type LeaveTypeDetails = {
 };
 
 export interface LeaveTypeStore {
-  listByCompany(companyId: string): Promise<LeaveTypeRecord[]>;
+  listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<LeaveTypeRecord>>;
   findById(
     id: string,
     companyId: string,
@@ -431,6 +452,8 @@ export type JobPostingDetails = {
 
 export type JobPostingFilters = {
   status?: PostingStatus;
+  page?: number;
+  pageSize?: number;
 };
 
 export type JobPostingInput = {
@@ -452,12 +475,14 @@ export type ExpiredPosting = {
 
 export interface JobPostingStore {
   countPublishedByCompany(companyId: string): Promise<number>;
-  listPublished(): Promise<JobPostingRecord[]>;
+  listPublished(
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<JobPostingRecord>>;
   findPublishedById(id: string): Promise<PublishedPosting | null>;
   listByCompany(
     companyId: string,
     filters?: JobPostingFilters,
-  ): Promise<JobPostingDetails[]>;
+  ): Promise<PageResult<JobPostingDetails>>;
   findById(
     id: string,
     companyId: string,
@@ -514,11 +539,18 @@ export type ApplicantDetails = ApplicantRecord & {
   jobPostingTitle: string;
 };
 
+export type ApplicantListOptions = {
+  stageId?: string;
+  page?: number;
+  pageSize?: number;
+};
+
 export interface ApplicantStore {
   listByPosting(
     jobPostingId: string,
     companyId: string,
-  ): Promise<ApplicantRecord[]>;
+    options?: ApplicantListOptions,
+  ): Promise<PageResult<ApplicantRecord>>;
   findById(
     id: string,
     companyId: string,
@@ -544,11 +576,6 @@ export interface ApplicantStore {
     id: string,
     companyId: string,
     stageId: string,
-  ): Promise<ApplicantDetails>;
-  updateNotes(
-    id: string,
-    companyId: string,
-    notes: string | null,
   ): Promise<ApplicantDetails>;
   clearCv(id: string, companyId: string): Promise<void>;
   listCvKeys(): Promise<string[]>;
@@ -590,11 +617,12 @@ export interface AuditLogReader {
     entity: string,
     entityId: string,
     companyId: string,
-  ): Promise<AuditHistoryEntry[]>;
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<AuditHistoryEntry>>;
   listByCompany(
     companyId: string,
-    limit: number,
-  ): Promise<CompanyAuditEntry[]>;
+    options: { limit?: number; page?: number; pageSize?: number },
+  ): Promise<PageResult<CompanyAuditEntry>>;
 }
 
 export type AttendanceRecord = {
@@ -620,12 +648,19 @@ export type AttendanceInput = {
   accuracy: number | null;
 };
 
+export type AttendanceListOptions = {
+  employeeIds?: string[];
+  page?: number;
+  pageSize?: number;
+};
+
 export interface AttendanceStore {
   listByDay(
     companyId: string,
     start: Date,
     end: Date,
-  ): Promise<AttendanceRecord[]>;
+    options?: AttendanceListOptions,
+  ): Promise<PageResult<AttendanceRecord>>;
   listByEmployee(
     companyId: string,
     employeeId: string,
@@ -730,6 +765,13 @@ export type SalaryInput = {
 
 export interface SalaryStore {
   listByCompany(companyId: string): Promise<SalaryRecord[]>;
+  // Salaries for one page of employees: the salaries page
+  // looks them up by the employees it renders, never by the
+  // whole company.
+  listByEmployees(
+    companyId: string,
+    employeeIds: string[],
+  ): Promise<SalaryRecord[]>;
   findByEmployee(
     employeeId: string,
     companyId: string,
@@ -782,7 +824,10 @@ export type NewPayslip = {
 };
 
 export interface PayrollStore {
-  listRunsByCompany(companyId: string): Promise<PayrollRunRecord[]>;
+  listRunsByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<PayrollRunRecord>>;
   findRunById(
     id: string,
     companyId: string,
@@ -805,11 +850,13 @@ export interface PayrollStore {
   listPayslipsByRun(
     runId: string,
     companyId: string,
-  ): Promise<PayslipRecord[]>;
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<PayslipRecord>>;
   listPayslipsByEmployee(
     companyId: string,
     employeeId: string,
-  ): Promise<PayslipRecord[]>;
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<PayslipRecord>>;
   findPayslipById(
     id: string,
     companyId: string,
@@ -852,7 +899,10 @@ export interface FeatureAccessProposalStore {
     proposerRole: Role;
     levels: Record<FeatureModule, FeatureLevel>;
   }): Promise<ProposalRecord>;
-  listPendingByCompany(companyId: string): Promise<ProposalRecord[]>;
+  listPendingByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<ProposalRecord>>;
   findById(id: string, companyId: string): Promise<ProposalRecord | null>;
   decide(
     id: string,

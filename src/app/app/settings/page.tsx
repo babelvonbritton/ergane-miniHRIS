@@ -32,7 +32,7 @@ export default async function SettingsPage() {
   const memberships = new PrismaCompanyMembershipRepository(client);
   const profile = await companies.findProfile(companyId);
   const timezone = profile?.timezone ?? "UTC";
-  const entries = await audit.listByCompany(companyId, 5);
+  const { items: entries } = await audit.listByCompany(companyId, { limit: 5 });
   const actors = new Map<string, { email: string; role: Role | null }>();
   for (const entry of entries) {
     if (actors.has(entry.actorId)) continue;

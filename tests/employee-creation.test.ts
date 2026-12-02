@@ -18,7 +18,7 @@ function makeDeps(overrides: {
   const deps: CreateEmployeeDeps = {
     employees: {
       countByCompany: async () => created.length,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       listWithoutUser: async () => [],
       listHoldersByPosition: async () => [],
       findById: async () => null,
@@ -64,7 +64,7 @@ function makeDeps(overrides: {
     },
     departments: {
       countByCompany: async () => 1,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       findById: async (id) =>
         id === "d1" ? { id: "d1", name: "Operasional" } : null,
       findByName: async () => null,
@@ -77,7 +77,7 @@ function makeDeps(overrides: {
       delete: async () => {},
     },
     positions: {
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       findById: async (id) =>
         id === "p1"
           ? { id: "p1", name: "Staff", departmentId: "d1" }
@@ -126,7 +126,7 @@ function makeDeps(overrides: {
       findById: async () => null,
       findByEmail: async () => null,
       findByEmailInCompany: async () => null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async () => {
         throw new Error("must not create user");
       },
@@ -151,7 +151,7 @@ function makeDeps(overrides: {
       findById: async () => null,
       findValidByEmail: async () => null,
       findValidByEmailAndCompany: async () => null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async () => {
         throw new Error("must not create invitation");
       },

@@ -22,12 +22,14 @@ export default async function Page() {
   const positions = new PrismaPositionRepository(client);
   const employees = new PrismaEmployeeRepository(client);
   const companies = new PrismaCompanyRepository(client);
-  const [departmentRows, positionRows, codes, company] = await Promise.all([
+  const [departmentsPage, positionsPage, codes, company] = await Promise.all([
     departments.listByCompany(companyId),
     positions.listByCompany(companyId),
     employees.listCodes(companyId),
     companies.findById(companyId),
   ]);
+  const departmentRows = departmentsPage.items;
+  const positionRows = positionsPage.items;
   const hasOrg = departmentRows.length > 0 && positionRows.length > 0;
   return (
     <div>

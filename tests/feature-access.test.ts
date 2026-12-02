@@ -150,7 +150,7 @@ function makeDeps(
   const audits: { action: string; entityId: string }[] = [];
   const deps: FeatureAccessDeps = {
     positions: {
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       findById: async (id, companyId) =>
         companyId === "c1" && id === "p1"
           ? { id: "p1", name: "Finance Manager", departmentId: null }
@@ -197,8 +197,10 @@ function makeDeps(
         proposals.push(proposal);
         return proposal;
       },
-      listPendingByCompany: async () =>
-        proposals.filter((p) => p.status === "PENDING"),
+      listPendingByCompany: async () => {
+        const items = proposals.filter((p) => p.status === "PENDING");
+        return { items, total: items.length, page: 1 };
+      },
       findById: async (id, companyId) =>
         companyId === "c1"
           ? (proposals.find((p) => p.id === id) ?? null)

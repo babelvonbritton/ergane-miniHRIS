@@ -5,12 +5,14 @@ import { formatDate } from "@/lib/attendance";
 import { requireModuleAccess } from "@/lib/auth-helpers";
 import { canAdministerLeave } from "@/lib/feature-access";
 import { leaveDays } from "@/lib/leave";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaEmployeeRepository,
   PrismaLeaveRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
 import Select from "@/components/Select";
 import StatusPill from "./StatusPill";
 
@@ -19,7 +21,7 @@ const STATUSES: LeaveStatus[] = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"]
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; employeeId?: string }>;
+  searchParams: Promise<{ status?: string; employeeId?: string; page?: string }>;
 }) {
   const { userId, role, companyId, access, explicit } =
     await requireModuleAccess("LEAVE", "VIEW");
@@ -43,17 +45,24 @@ export default async function Page({
     ? (params.status as LeaveStatus)
     : undefined;
   const employeeId = canDecide ? (params.employeeId ?? "") : "";
-  const rows = canDecide
+  const page = parsePage(params.page);
+  const leavePage = canDecide
     ? await leave.listByCompany(companyId, {
         status,
         employeeId: employeeId || undefined,
+        page,
+        pageSize: PAGE_SIZE,
       })
     : own
-      ? await leave.listByEmployee(companyId, own.id)
-      : [];
-  const allEmployees = canDecide
+      ? await leave.listByEmployee(companyId, own.id, {
+          page,
+          pageSize: PAGE_SIZE,
+        })
+      : { items: [], total: 0, page: 1 };
+  const rows = leavePage.items;
+  const { items: allEmployees } = canDecide
     ? await employees.listByCompany(companyId, { status: "ACTIVE" })
-    : [];
+    : { items: [] };
   const searched = Boolean(status || employeeId);
 
   return (
@@ -169,6 +178,12 @@ export default async function Page({
           })}
         </ul>
       )}
+      <Pagination
+        page={leavePage.page}
+        total={leavePage.total}
+        basePath="/app/leave"
+        params={{ status: params.status, employeeId: params.employeeId }}
+      />
     </div>
   );
 }

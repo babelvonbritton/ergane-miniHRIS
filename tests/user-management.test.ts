@@ -77,7 +77,7 @@ function makeDeps(overrides: Partial<UserManagementDeps> = {}) {
           active: user.active,
         };
       },
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async () => {
         throw new Error("must not create");
       },
@@ -137,7 +137,7 @@ function makeDeps(overrides: Partial<UserManagementDeps> = {}) {
             record.companyId === companyId &&
             record.expiresAt > new Date(),
         ) ?? null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async (input) => {
         const invitation: InvitationRecord = {
           id: `inv-${invitations.length + 1}`,

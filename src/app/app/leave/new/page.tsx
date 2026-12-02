@@ -18,9 +18,9 @@ export default async function Page() {
   const leaveTypes = new PrismaLeaveTypeRepository(client);
   const canRecordForOthers = access.LEAVE === "MANAGE";
   const own = await employees.findByUserId(userId, companyId);
-  const types = await leaveTypes.listByCompany(companyId);
+  const { items: types } = await leaveTypes.listByCompany(companyId);
   const others = canRecordForOthers
-    ? await employees.listByCompany(companyId, { status: "ACTIVE" })
+    ? (await employees.listByCompany(companyId, { status: "ACTIVE" })).items
     : [];
 
   return (

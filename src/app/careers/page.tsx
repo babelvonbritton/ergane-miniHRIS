@@ -4,8 +4,10 @@ import Link from "next/link";
 import ErganeLockup from "@/components/ErganeLockup";
 import CompanyBadge from "@/components/CompanyBadge";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import Pagination from "@/components/Pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
+import { PAGE_SIZE, parsePage, type PageResult } from "@/lib/pagination";
 import type { JobPostingRecord } from "@/lib/repositories";
 
 const FALLBACK_POSTINGS: JobPostingRecord[] = [
@@ -35,17 +37,26 @@ const FALLBACK_POSTINGS: JobPostingRecord[] = [
   },
 ];
 
-export default async function CareersPage() {
+export default async function CareersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const t = await getTranslations("careers");
   await connection();
+  const params = await searchParams;
+  const page = parsePage(params.page);
   const prisma = createPrismaClient();
-  let postings: JobPostingRecord[] | null = null;
+  let postingPage: PageResult<JobPostingRecord> | null = null;
   try {
-    postings = await new PrismaJobPostingRepository(prisma).listPublished();
+    postingPage = await new PrismaJobPostingRepository(prisma).listPublished({
+      page,
+      pageSize: PAGE_SIZE,
+    });
   } catch {
-    postings = null;
+    postingPage = null;
   }
-  const shown = postings ?? FALLBACK_POSTINGS;
+  const shown = postingPage?.items ?? FALLBACK_POSTINGS;
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
       <div
@@ -59,7 +70,7 @@ export default async function CareersPage() {
         <LanguageSwitcher />
       </div>
       <h1 className="mt-4 text-lg font-medium">{t("title")}</h1>
-      {postings === null && (
+      {postingPage === null && (
         <p className="mt-4 text-sm text-muted">{t("fallbackNote")}</p>
       )}
       {shown.length === 0 ? (
@@ -71,7 +82,7 @@ export default async function CareersPage() {
               key={posting.id}
               className="rounded-xl border border-border bg-surface"
             >
-              {postings === null ? (
+              {postingPage === null ? (
                 <article className="p-5">
                   <h2 className="text-xl font-semibold">{posting.title}</h2>
                   <p className="mt-2">
@@ -96,6 +107,14 @@ export default async function CareersPage() {
             </li>
           ))}
         </ul>
+      )}
+      {postingPage && (
+        <Pagination
+          page={postingPage.page}
+          total={postingPage.total}
+          basePath="/careers"
+          params={{}}
+        />
       )}
     </main>
   );

@@ -1,6 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { formatIDR } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -8,19 +9,32 @@ import {
   PrismaSalaryRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
 
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
   enterTenantContext({ userId, companyId });
+  const params = await searchParams;
   const t = await getTranslations("payroll");
   const locale = await getLocale();
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const salaries = new PrismaSalaryRepository(client);
-  const active = await employees.listByCompany(companyId, {
+  const page = parsePage(params.page);
+  const employeePage = await employees.listByCompany(companyId, {
     status: "ACTIVE",
+    page,
+    pageSize: PAGE_SIZE,
   });
-  const salaryRows = await salaries.listByCompany(companyId);
+  const active = employeePage.items;
+  const salaryRows = await salaries.listByEmployees(
+    companyId,
+    active.map((employee) => employee.id),
+  );
   const byEmployee = new Map(
     salaryRows.map((row) => [row.employeeId, row]),
   );
@@ -84,6 +98,12 @@ export default async function Page() {
           })}
         </ul>
       )}
+      <Pagination
+        page={employeePage.page}
+        total={employeePage.total}
+        basePath="/app/payroll/salaries"
+        params={{}}
+      />
     </div>
   );
 }

@@ -31,10 +31,12 @@ export default async function Page({
   if (applicant.stageName === HIRED_STAGE_NAME) {
     redirect(`/app/recruitment/applicants/${applicant.id}`);
   }
-  const [departmentRows, positionRows] = await Promise.all([
+  const [departmentsPage, positionsPage] = await Promise.all([
     departments.listByCompany(companyId),
     positions.listByCompany(companyId),
   ]);
+  const departmentRows = departmentsPage.items;
+  const positionRows = positionsPage.items;
   return (
     <div>
       <Link

@@ -283,7 +283,7 @@ export async function deleteLeaveType(
   const { userId, companyId } = await requireLeaveAdmin();
   enterTenantContext({ userId, companyId });
   const { leaveTypes, audit } = stores();
-  const rows = await leaveTypes.listByCompany(companyId);
+  const { items: rows } = await leaveTypes.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);
   if (!row) {
     return {

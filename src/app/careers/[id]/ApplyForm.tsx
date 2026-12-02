@@ -51,6 +51,7 @@ export default function ApplyForm({
   const [formError, setFormError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -70,12 +71,39 @@ export default function ApplyForm({
     );
   }
 
-  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const picked = event.target.files?.[0] ?? null;
+  // One place that takes a picked or dropped file: it validates
+  // it, keeps it in component state for the Blob upload on submit,
+  // and mirrors it onto the native input so the form's own file
+  // stays the same file.
+  function pickFile(picked: File | null) {
     setFile(picked);
     // The file error is shown once the user has picked a file, and
     // clears as soon as they pick a valid one.
     setFileError(picked ? validateCvFile(picked) : undefined);
+    const input = fileRef.current;
+    if (!input) return;
+    if (picked) {
+      const transfer = new DataTransfer();
+      transfer.items.add(picked);
+      input.files = transfer.files;
+    } else {
+      input.value = "";
+    }
+  }
+
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    pickFile(event.target.files?.[0] ?? null);
+  }
+
+  function handleDrop(event: React.DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setDragOver(false);
+    pickFile(event.dataTransfer.files?.[0] ?? null);
+  }
+
+  function clearFile() {
+    pickFile(null);
+    fileRef.current?.focus();
   }
 
   function focusFirstInvalid() {
@@ -216,16 +244,64 @@ export default function ApplyForm({
           onChange={handleFileChange}
           aria-invalid={!!fileError}
           aria-describedby={fileError ? "cv-error" : "cv-hint"}
-          className={inputClass}
+          className="peer sr-only"
         />
+        <label
+          htmlFor="cv"
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragOver(true);
+          }}
+          onDragEnter={(event) => {
+            event.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={handleDrop}
+          className={`mt-1 flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-6 text-center motion-safe:transition-all motion-safe:duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-ergane-gold ${
+            fileError
+              ? "border-danger bg-surface"
+              : dragOver
+                ? "border-ergane-gold bg-ergane-gold/10 text-foreground"
+                : "border-border bg-surface text-muted hover:border-ergane-gold/60"
+          }`}
+        >
+          <svg
+            aria-hidden="true"
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 16V4" />
+            <path d="m6 10 6-6 6 6" />
+            <path d="M4 20h16" />
+          </svg>
+          <span className="text-sm font-medium">
+            {dragOver ? t("cvDropActive") : t("cvDrop")}
+          </span>
+        </label>
+        {file && !fileError && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span className="min-w-0 break-all">
+              {file.name} · {formatFileSize(file.size)}
+            </span>
+            <button
+              type="button"
+              onClick={clearFile}
+              className="rounded-full border border-border px-3 py-1 text-xs hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+            >
+              {t("cvRemove")}
+            </button>
+          </p>
+        )}
         <p id="cv-hint" className="mt-1 text-sm text-muted">
           {t("cvHint")}
         </p>
-        {file && !fileError && (
-          <p className="mt-1 text-sm text-muted">
-            {file.name} · {formatFileSize(file.size)}
-          </p>
-        )}
         <FieldError id="cv-error" code={fileError} />
       </div>
       <div>

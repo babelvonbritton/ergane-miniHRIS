@@ -3,17 +3,19 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { PostingStatus } from "@/generated/client";
 import { requireAccess } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
 import { POSTING_STATUSES } from "@/lib/recruitment-validation";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
 import Select from "@/components/Select";
 import StatusPill from "./StatusPill";
 
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; page?: string }>;
 }) {
   const { userId, companyId, access } = await requireAccess();
   enterTenantContext({ userId, companyId });
@@ -26,7 +28,13 @@ export default async function Page({
   const status = POSTING_STATUSES.includes(params.status as PostingStatus)
     ? (params.status as PostingStatus)
     : undefined;
-  const rows = await postings.listByCompany(companyId, { status });
+  const page = parsePage(params.page);
+  const postingPage = await postings.listByCompany(companyId, {
+    status,
+    page,
+    pageSize: PAGE_SIZE,
+  });
+  const rows = postingPage.items;
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -103,6 +111,12 @@ export default async function Page({
           ))}
         </ul>
       )}
+      <Pagination
+        page={postingPage.page}
+        total={postingPage.total}
+        basePath="/app/recruitment"
+        params={{ status: params.status }}
+      />
     </div>
   );
 }

@@ -25,7 +25,6 @@ import {
 import {
   closesAtToDate,
   validateHireForm,
-  validateNotesForm,
   validatePostingForm,
   type HireFormValues,
   type PostingFormValues,
@@ -201,45 +200,6 @@ export async function moveApplicant(
   revalidatePath(`/app/recruitment/${before.jobPostingId}`);
   revalidatePath(`/app/recruitment/applicants/${applicantId}`);
   return { ok: true };
-}
-
-export type NotesFormState = {
-  ok: boolean;
-  error?: string;
-  notes: string;
-};
-
-export async function updateApplicantNotes(
-  applicantId: string,
-  prevState: NotesFormState,
-  formData: FormData,
-): Promise<NotesFormState> {
-  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
-  enterTenantContext({ userId, companyId });
-  const notes = text(formData, "notes");
-  const errors = validateNotesForm({ notes });
-  if (errors.notes) {
-    return { ok: false, error: errors.notes, notes };
-  }
-  const { applicants, audit } = stores();
-  const before = await applicants.findById(applicantId, companyId);
-  if (!before) return { ok: false, error: "notFound", notes };
-  const updated = await applicants.updateNotes(
-    applicantId,
-    companyId,
-    notes.trim() || null,
-  );
-  await audit.write({
-    actorId: userId,
-    companyId,
-    action: "applicant.notes",
-    entity: "Applicant",
-    entityId: applicantId,
-    before: { notes: before.notes },
-    after: { notes: updated.notes },
-  });
-  revalidatePath(`/app/recruitment/applicants/${applicantId}`);
-  return { ok: true, notes: updated.notes ?? "" };
 }
 
 function readHireValues(formData: FormData): HireFormValues {

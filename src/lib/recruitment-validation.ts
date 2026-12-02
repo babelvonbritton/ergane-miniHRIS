@@ -1,5 +1,4 @@
-// Pure validation for the recruitment posting, hire and notes
-// forms. Errors are codes ("required", "invalid", "tooLong"); the
+// Pure validation for the recruitment posting and hire forms. Errors are codes ("required", "invalid", "tooLong"); the
 // form translates them, so this module stays free of any locale.
 import type { PostingStatus, Role } from "@/generated/client";
 import { parseWallTimeInZone } from "./attendance";
@@ -140,13 +139,6 @@ export function validateHireForm(values: HireFormValues): HireFormErrors {
   if (values.role && !ROLES.includes(values.role as Role))
     errors.role = "invalid";
   return errors;
-}
-
-export function validateNotesForm(values: { notes: string }): {
-  notes?: string;
-} {
-  if (values.notes.trim().length > 1000) return { notes: "tooLong" };
-  return {};
 }
 
 // The CV a visitor uploads: it must be a PDF (by type, or by

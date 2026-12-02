@@ -1,18 +1,30 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { requireLeaveAdmin } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaLeaveTypeRepository } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
 import { LeaveTypeRow, NewLeaveTypeForm } from "../LeaveTypeForms";
 
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const t = await getTranslations("leave");
   const { userId, companyId } = await requireLeaveAdmin();
   enterTenantContext({ userId, companyId });
+  const params = await searchParams;
   const client = createPrismaClient();
   const leaveTypes = new PrismaLeaveTypeRepository(client);
-  const types = await leaveTypes.listByCompany(companyId);
+  const page = parsePage(params.page);
+  const typePage = await leaveTypes.listByCompany(companyId, {
+    page,
+    pageSize: PAGE_SIZE,
+  });
+  const types = typePage.items;
 
   return (
     <div>
@@ -43,6 +55,12 @@ export default async function Page() {
           ))}
         </ul>
       )}
+      <Pagination
+        page={typePage.page}
+        total={typePage.total}
+        basePath="/app/leave/types"
+        params={{}}
+      />
     </div>
   );
 }

@@ -34,7 +34,7 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
   const deps: HireDeps = {
     employees: {
       countByCompany: async () => createdEmployees.length,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       listWithoutUser: async () => [],
       listHoldersByPosition: async () => [],
       findById: async () => null,
@@ -67,7 +67,7 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
     },
     departments: {
       countByCompany: async () => 1,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       findById: async (id) =>
         id === "d1" ? { id: "d1", name: "Operasional" } : null,
       findByName: async () => null,
@@ -80,7 +80,7 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
       delete: async () => {},
     },
     positions: {
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       findById: async (id) =>
         id === "p1"
           ? { id: "p1", name: "Staff", departmentId: "d1" }
@@ -137,7 +137,7 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
       findById: async () => null,
       findByEmail: async () => null,
       findByEmailInCompany: async () => null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async () => {
         throw new Error("must not create user");
       },
@@ -162,7 +162,7 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
       findById: async () => null,
       findValidByEmail: async () => null,
       findValidByEmailAndCompany: async () => null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async (input) => {
         const invitation: InvitationRecord = {
           id: "inv-new",
@@ -185,7 +185,7 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
       purgeBeyondLimit: async () => 0,
     },
     applicants: {
-      listByPosting: async () => [],
+      listByPosting: async () => ({ items: [], total: 0, page: 1 }),
       findById: async () => applicant,
       findByPostingAndEmail: async () => null,
       create: async () => {
@@ -199,9 +199,6 @@ function makeDeps(overrides: Partial<HireDeps> = {}) {
           stageName: stage?.name ?? applicant.stageName,
         };
         return applicant;
-      },
-      updateNotes: async () => {
-        throw new Error("must not update notes");
       },
       clearCv: async () => {},
       listCvKeys: async () => [],

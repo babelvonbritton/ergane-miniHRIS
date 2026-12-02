@@ -9,9 +9,9 @@ test("dashboard counts aggregate the four stores", async () => {
       leaveRequests: { countPendingByCompany: async () => 1 },
       postings: {
         countPublishedByCompany: async () => 2,
-        listPublished: async () => [],
+        listPublished: async () => ({ items: [], total: 0, page: 1 }),
         findPublishedById: async () => null,
-        listByCompany: async () => [],
+        listByCompany: async () => ({ items: [], total: 0, page: 1 }),
         findById: async () => null,
         create: async () => {
           throw new Error("fake postings cannot create");

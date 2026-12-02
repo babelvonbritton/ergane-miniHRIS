@@ -3,12 +3,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { EmploymentStatus } from "@/generated/client";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
 import Select from "@/components/Select";
 import StatusPill from "./StatusPill";
 
@@ -21,6 +23,7 @@ export default async function Page({
     q?: string;
     status?: string;
     departmentId?: string;
+    page?: string;
   }>;
 }) {
   const { userId, role, companyId, access } = await requireModuleAccess("EMPLOYEES", "VIEW");
@@ -50,14 +53,19 @@ export default async function Page({
   const status = STATUSES.includes(params.status as EmploymentStatus)
     ? (params.status as EmploymentStatus)
     : undefined;
-  const [rows, departmentRows] = await Promise.all([
+  const page = parsePage(params.page);
+  const [employeePage, departmentPage] = await Promise.all([
     employees.listByCompany(companyId, {
       query: params.q,
       status,
       departmentId: params.departmentId || undefined,
+      page,
+      pageSize: PAGE_SIZE,
     }),
     departments.listByCompany(companyId),
   ]);
+  const rows = employeePage.items;
+  const departmentRows = departmentPage.items;
   const canManage = access.EMPLOYEES === "MANAGE";
   const searched = Boolean(
     params.q?.trim() || status || params.departmentId,
@@ -176,6 +184,16 @@ export default async function Page({
           ))}
         </ul>
       )}
+      <Pagination
+        page={employeePage.page}
+        total={employeePage.total}
+        basePath="/app/employees"
+        params={{
+          q: params.q,
+          status: params.status,
+          departmentId: params.departmentId,
+        }}
+      />
     </div>
   );
 }

@@ -10,8 +10,10 @@ import {
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
 import { HIRED_STAGE_NAME } from "@/lib/recruitment";
+import { stageLabelKey } from "@/lib/stages";
 import { enterTenantContext } from "@/lib/tenant-context";
-import ApplicantNotesForm from "../../ApplicantNotesForm";
+import Pagination from "@/components/Pagination";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 type HistoryDetail = {
   labelKey: string;
@@ -29,17 +31,18 @@ function historyDetail(
   action: string,
   before: Record<string, unknown> | null,
   after: Record<string, unknown> | null,
+  stageLabel: (name: string) => string,
 ): HistoryDetail {
   if (action === "applicant.moveStage") {
     return {
       labelKey: "historyMoveStage",
-      detail: `${String(before?.stage ?? "")} → ${String(after?.stage ?? "")}`,
+      detail: `${stageLabel(String(before?.stage ?? ""))} → ${stageLabel(String(after?.stage ?? ""))}`,
     };
   }
   if (action === "applicant.hire") {
     return {
       labelKey: "historyHire",
-      detail: String(after?.stage ?? ""),
+      detail: stageLabel(String(after?.stage ?? "")),
       employeeCode: String(after?.employeeCode ?? ""),
     };
   }
@@ -52,14 +55,21 @@ function historyDetail(
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ page?: string }>;
 }) {
   const { id } = await params;
   const { userId, companyId, access } = await requireAccess();
   enterTenantContext({ userId, companyId });
   if (access.RECRUITMENT === "NONE") redirect("/app");
   const t = await getTranslations("recruitment");
+  const tStages = await getTranslations("stages");
+  const stageLabel = (name: string) => {
+    const key = stageLabelKey(name);
+    return key ? tStages(key) : name;
+  };
   const locale = await getLocale();
   const client = createPrismaClient();
   const applicants = new PrismaApplicantRepository(client);
@@ -72,11 +82,14 @@ export default async function Page({
     "UTC";
   const canManage = access.RECRUITMENT === "MANAGE";
   const isHired = applicant.stageName === HIRED_STAGE_NAME;
-  const history = await audit.listByEntity(
+  const page = parsePage((await searchParams).page);
+  const historyPage = await audit.listByEntity(
     "Applicant",
     applicant.id,
     companyId,
+    { page, pageSize: PAGE_SIZE },
   );
+  const history = historyPage.items;
   const dateFormat = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
@@ -106,7 +119,7 @@ export default async function Page({
           <p className="mt-1 text-muted">{applicant.email}</p>
           <p className="mt-2 text-sm">
             {t("stage")}:{" "}
-            <span className="font-medium">{applicant.stageName}</span>
+            <span className="font-medium">{stageLabel(applicant.stageName)}</span>
           </p>
         </div>
         {canManage && !isHired && (
@@ -143,15 +156,9 @@ export default async function Page({
         </div>
       )}
 
-      {canManage && (
-        <div className="mt-8">
-          <ApplicantNotesForm
-            applicantId={applicant.id}
-            initialNotes={applicant.notes ?? ""}
-          />
-        </div>
-      )}
-      {!canManage && applicant.notes && (
+      {/* Notes are the applicant's own words from their
+      application: shown read-only, never edited, by anyone. */}
+      {applicant.notes && (
         <div className="mt-8 max-w-xl">
           <h2 className="text-sm font-medium">{t("notes")}</h2>
           <p className="mt-2 whitespace-pre-line">{applicant.notes}</p>
@@ -172,7 +179,7 @@ export default async function Page({
               entry.after && typeof entry.after === "object"
                 ? (entry.after as Record<string, unknown>)
                 : null;
-            const detail = historyDetail(entry.action, before, after);
+            const detail = historyDetail(entry.action, before, after, stageLabel);
             return (
               <li
                 key={`${entry.createdAt.toISOString()}-${index}`}
@@ -203,6 +210,12 @@ export default async function Page({
           })}
         </ul>
       )}
+      <Pagination
+        page={historyPage.page}
+        total={historyPage.total}
+        basePath={`/app/recruitment/applicants/${applicant.id}`}
+        params={{}}
+      />
     </div>
   );
 }

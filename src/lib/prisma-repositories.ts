@@ -12,11 +12,13 @@ import type {
 import type {
   AllowanceInput,
   ApplicantDetails,
+  ApplicantListOptions,
   ApplicantRecord,
   ApplicantStore,
   ApplicationStageRecord,
   ApplicationStageStore,
   AttendanceInput,
+  AttendanceListOptions,
   AttendanceRecord,
   AttendanceStore,
   AuditEntry,
@@ -85,10 +87,41 @@ import {
 import { FEATURE_MODULES } from "./access";
 import { parseLevelMap } from "./feature-access";
 import {
+  clampPage,
+  PAGE_SIZE,
+  pageCount,
+  pageOffset,
+  type PageResult,
+  type PaginationOptions,
+} from "./pagination";
+import {
   resolvePayrollSettings,
   type PayrollSettings,
   type PayslipBreakdown,
 } from "./payroll";
+
+// One paging pattern for every list: with no page requested the
+// whole list comes back (pickers and service callers need all
+// of it); with a page, the count runs first, the page clamps
+// into range, and only that page is fetched.
+async function pageQuery<T>(
+  find: (skip: number, take: number | undefined) => Promise<T[]>,
+  count: () => Promise<number>,
+  options?: PaginationOptions,
+): Promise<PageResult<T>> {
+  if (options?.page === undefined) {
+    const items = await find(0, undefined);
+    return { items, total: items.length, page: 1 };
+  }
+  const total = await count();
+  const pageSize = options.pageSize ?? PAGE_SIZE;
+  const page = clampPage(options.page, pageCount(total, pageSize));
+  return {
+    items: await find(pageOffset(page, pageSize), pageSize),
+    total,
+    page,
+  };
+}
 
 export class PrismaUserRepository implements UserLookup {
   constructor(private readonly client: DbClient) {}
@@ -149,48 +182,60 @@ export class PrismaUserRepository implements UserLookup {
     };
   }
 
-  async listByCompany(companyId: string): Promise<CompanyUserRecord[]> {
-    const rows = await this.client.user.findMany({
-      where: { memberships: { some: { companyId } } },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        active: true,
-        memberships: {
-          where: { companyId },
-          select: { role: true },
-        },
-        employee: {
+  async listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<CompanyUserRecord>> {
+    const where = { memberships: { some: { companyId } } };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.user.findMany({
+          where,
           select: {
             id: true,
-            employeeCode: true,
-            fullName: true,
-            companyId: true,
-            position: { select: { name: true } },
+            email: true,
+            name: true,
+            active: true,
+            memberships: {
+              where: { companyId },
+              select: { role: true },
+            },
+            employee: {
+              select: {
+                id: true,
+                employeeCode: true,
+                fullName: true,
+                companyId: true,
+                position: { select: { name: true } },
+              },
+            },
           },
-        },
+          orderBy: { email: "asc" },
+          skip,
+          take,
+        });
+        return rows.map((row) => ({
+          id: row.id,
+          email: row.email,
+          name: row.name,
+          role: row.memberships[0]?.role ?? "EMPLOYEE",
+          active: row.active,
+          // The account may hold an employee record in another
+          // company; only this company's record counts here.
+          employee:
+            row.employee && row.employee.companyId === companyId
+              ? {
+                  id: row.employee.id,
+                  employeeCode: row.employee.employeeCode,
+                  fullName: row.employee.fullName,
+                  positionName: row.employee.position.name,
+                }
+              : null,
+        }));
       },
-      orderBy: { email: "asc" },
-    });
-    return rows.map((row) => ({
-      id: row.id,
-      email: row.email,
-      name: row.name,
-      role: row.memberships[0]?.role ?? "EMPLOYEE",
-      active: row.active,
-      // The account may hold an employee record in another
-      // company; only this company's record counts here.
-      employee:
-        row.employee && row.employee.companyId === companyId
-          ? {
-              id: row.employee.id,
-              employeeCode: row.employee.employeeCode,
-              fullName: row.employee.fullName,
-              positionName: row.employee.position.name,
-            }
-          : null,
-    }));
+      () => this.client.user.count({ where }),
+      pagination,
+    );
   }
 
   async create(input: NewUser): Promise<UserRecord> {
@@ -381,22 +426,33 @@ export class PrismaInvitationRepository implements InvitationLookup {
 
   // Pending invitations only: unaccepted and not yet expired,
   // soonest to expire first.
-  async listByCompany(companyId: string): Promise<InvitationRecord[]> {
-    return this.client.invitation.findMany({
-      where: {
-        companyId,
-        acceptedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        companyId: true,
-        expiresAt: true,
-      },
-      orderBy: { expiresAt: "asc" },
-    });
+  async listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<InvitationRecord>> {
+    const where = {
+      companyId,
+      acceptedAt: null,
+      expiresAt: { gt: new Date() },
+    };
+    return pageQuery(
+      (skip, take) =>
+        this.client.invitation.findMany({
+          where,
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            companyId: true,
+            expiresAt: true,
+          },
+          orderBy: { expiresAt: "asc" },
+          skip,
+          take,
+        }),
+      () => this.client.invitation.count({ where }),
+      pagination,
+    );
   }
 
   async revoke(id: string): Promise<void> {
@@ -423,29 +479,37 @@ export class PrismaEmployeeRepository implements EmployeeStore {
     return this.client.employee.count({ where: { companyId } });
   }
 
-  listByCompany(
+  async listByCompany(
     companyId: string,
     filters: EmployeeFilters,
-  ): Promise<EmployeeRecord[]> {
+  ): Promise<PageResult<EmployeeRecord>> {
     const query = filters.query?.trim();
-    return this.client.employee.findMany({
-      where: {
-        companyId,
-        status: filters.status,
-        departmentId: filters.departmentId,
-        ...(query
-          ? {
-              OR: [
-                { fullName: { contains: query, mode: "insensitive" } },
-                { email: { contains: query, mode: "insensitive" } },
-                { employeeCode: { contains: query, mode: "insensitive" } },
-              ],
-            }
-          : {}),
-      },
-      select: employeeSelect,
-      orderBy: { fullName: "asc" },
-    });
+    const where: Prisma.EmployeeWhereInput = {
+      companyId,
+      status: filters.status,
+      departmentId: filters.departmentId,
+      ...(query
+        ? {
+            OR: [
+              { fullName: { contains: query, mode: "insensitive" } },
+              { email: { contains: query, mode: "insensitive" } },
+              { employeeCode: { contains: query, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    };
+    return pageQuery(
+      (skip, take) =>
+        this.client.employee.findMany({
+          where,
+          select: employeeSelect,
+          orderBy: { fullName: "asc" },
+          skip,
+          take,
+        }),
+      () => this.client.employee.count({ where }),
+      { page: filters.page, pageSize: filters.pageSize },
+    );
   }
 
   listWithoutUser(companyId: string): Promise<EmployeeWithoutUser[]> {
@@ -586,22 +650,34 @@ export class PrismaDepartmentRepository implements DepartmentStore {
     return this.client.department.count({ where: { companyId } });
   }
 
-  async listByCompany(companyId: string): Promise<DepartmentRecord[]> {
-    const rows = await this.client.department.findMany({
-      where: { companyId },
-      select: {
-        id: true,
-        name: true,
-        _count: { select: { employees: true, positions: true } },
+  async listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<DepartmentRecord>> {
+    const where = { companyId };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.department.findMany({
+          where,
+          select: {
+            id: true,
+            name: true,
+            _count: { select: { employees: true, positions: true } },
+          },
+          orderBy: { name: "asc" },
+          skip,
+          take,
+        });
+        return rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          employeeCount: row._count.employees,
+          positionCount: row._count.positions,
+        }));
       },
-      orderBy: { name: "asc" },
-    });
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      employeeCount: row._count.employees,
-      positionCount: row._count.positions,
-    }));
+      () => this.client.department.count({ where }),
+      pagination,
+    );
   }
 
   findById(
@@ -658,25 +734,37 @@ export class PrismaDepartmentRepository implements DepartmentStore {
 export class PrismaPositionRepository implements PositionStore {
   constructor(private readonly client: DbClient) {}
 
-  async listByCompany(companyId: string): Promise<PositionRecord[]> {
-    const rows = await this.client.position.findMany({
-      where: { companyId },
-      select: {
-        id: true,
-        name: true,
-        departmentId: true,
-        department: { select: { name: true } },
-        _count: { select: { employees: true } },
+  async listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<PositionRecord>> {
+    const where = { companyId };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.position.findMany({
+          where,
+          select: {
+            id: true,
+            name: true,
+            departmentId: true,
+            department: { select: { name: true } },
+            _count: { select: { employees: true } },
+          },
+          orderBy: { name: "asc" },
+          skip,
+          take,
+        });
+        return rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          departmentId: row.departmentId,
+          departmentName: row.department?.name ?? null,
+          employeeCount: row._count.employees,
+        }));
       },
-      orderBy: { name: "asc" },
-    });
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      departmentId: row.departmentId,
-      departmentName: row.department?.name ?? null,
-      employeeCount: row._count.employees,
-    }));
+      () => this.client.position.count({ where }),
+      pagination,
+    );
   }
 
   findById(
@@ -755,26 +843,37 @@ export class PrismaJobPostingRepository implements JobPostingStore {
     });
   }
 
-  async listPublished(): Promise<JobPostingRecord[]> {
-    const postings = await this.client.jobPosting.findMany({
-      where: {
-        status: "PUBLISHED",
-        OR: [{ closesAt: null }, { closesAt: { gt: new Date() } }],
+  async listPublished(
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<JobPostingRecord>> {
+    const where = {
+      status: "PUBLISHED" as const,
+      OR: [{ closesAt: null }, { closesAt: { gt: new Date() } }],
+    };
+    return pageQuery(
+      async (skip, take) => {
+        const postings = await this.client.jobPosting.findMany({
+          where,
+          include: { company: { select: { name: true } } },
+          orderBy: { createdAt: "desc" },
+          skip,
+          take,
+        });
+        return postings.map((posting) => ({
+          id: posting.id,
+          title: posting.title,
+          description: posting.description,
+          responsibilities: posting.responsibilities,
+          requirements: posting.requirements,
+          salaryMin: posting.salaryMin,
+          salaryMax: posting.salaryMax,
+          closesAt: posting.closesAt,
+          companyName: posting.company.name,
+        }));
       },
-      include: { company: { select: { name: true } } },
-      orderBy: { createdAt: "desc" },
-    });
-    return postings.map((posting) => ({
-      id: posting.id,
-      title: posting.title,
-      description: posting.description,
-      responsibilities: posting.responsibilities,
-      requirements: posting.requirements,
-      salaryMin: posting.salaryMin,
-      salaryMax: posting.salaryMax,
-      closesAt: posting.closesAt,
-      companyName: posting.company.name,
-    }));
+      () => this.client.jobPosting.count({ where }),
+      pagination,
+    );
   }
 
   async findPublishedById(id: string): Promise<PublishedPosting | null> {
@@ -805,16 +904,25 @@ export class PrismaJobPostingRepository implements JobPostingStore {
   async listByCompany(
     companyId: string,
     filters: JobPostingFilters = {},
-  ): Promise<JobPostingDetails[]> {
-    const postings = await this.client.jobPosting.findMany({
-      where: {
-        companyId,
-        ...(filters.status ? { status: filters.status } : {}),
+  ): Promise<PageResult<JobPostingDetails>> {
+    const where = {
+      companyId,
+      ...(filters.status ? { status: filters.status } : {}),
+    };
+    return pageQuery(
+      async (skip, take) => {
+        const postings = await this.client.jobPosting.findMany({
+          where,
+          include: { _count: { select: { applicants: true } } },
+          orderBy: { createdAt: "desc" },
+          skip,
+          take,
+        });
+        return postings.map((posting) => toJobPostingDetails(posting));
       },
-      include: { _count: { select: { applicants: true } } },
-      orderBy: { createdAt: "desc" },
-    });
-    return postings.map((posting) => toJobPostingDetails(posting));
+      () => this.client.jobPosting.count({ where }),
+      { page: filters.page, pageSize: filters.pageSize },
+    );
   }
 
   async findById(
@@ -1018,13 +1126,27 @@ export class PrismaApplicantRepository implements ApplicantStore {
   async listByPosting(
     jobPostingId: string,
     companyId: string,
-  ): Promise<ApplicantRecord[]> {
-    const rows = await this.client.applicant.findMany({
-      where: { jobPostingId, companyId },
-      select: applicantSelect,
-      orderBy: { createdAt: "asc" },
-    });
-    return rows.map(toApplicantRecord);
+    options?: ApplicantListOptions,
+  ): Promise<PageResult<ApplicantRecord>> {
+    const where = {
+      jobPostingId,
+      companyId,
+      stageId: options?.stageId,
+    };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.applicant.findMany({
+          where,
+          select: applicantSelect,
+          orderBy: { createdAt: "asc" },
+          skip,
+          take,
+        });
+        return rows.map(toApplicantRecord);
+      },
+      () => this.client.applicant.count({ where }),
+      { page: options?.page, pageSize: options?.pageSize },
+    );
   }
 
   async findById(
@@ -1078,21 +1200,6 @@ export class PrismaApplicantRepository implements ApplicantStore {
     const row = await this.client.applicant.update({
       where: { id },
       data: { stageId },
-      select: applicantSelect,
-    });
-    return toApplicantDetails(row);
-  }
-
-  async updateNotes(
-    id: string,
-    companyId: string,
-    notes: string | null,
-  ): Promise<ApplicantDetails> {
-    const existing = await this.findById(id, companyId);
-    if (!existing) throw new RecordNotFoundError("Applicant");
-    const row = await this.client.applicant.update({
-      where: { id },
-      data: { notes },
       select: applicantSelect,
     });
     return toApplicantDetails(row);
@@ -1166,46 +1273,61 @@ export class PrismaAuditLogRepository
     entity: string,
     entityId: string,
     companyId: string,
-  ): Promise<AuditHistoryEntry[]> {
-    const rows = await this.client.auditLog.findMany({
-      where: { entity, entityId, companyId },
-      select: {
-        actorId: true,
-        action: true,
-        before: true,
-        after: true,
-        createdAt: true,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<AuditHistoryEntry>> {
+    const where = { entity, entityId, companyId };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.auditLog.findMany({
+          where,
+          select: {
+            actorId: true,
+            action: true,
+            before: true,
+            after: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "desc" },
+          skip,
+          take,
+        });
+        return rows.map((row) => ({
+          actorId: row.actorId,
+          action: row.action,
+          before: (row.before as AuditHistoryEntry["before"]) ?? null,
+          after: (row.after as AuditHistoryEntry["after"]) ?? null,
+          createdAt: row.createdAt,
+        }));
       },
-      orderBy: { createdAt: "desc" },
-    });
-    return rows.map((row) => ({
-      actorId: row.actorId,
-      action: row.action,
-      before: (row.before as AuditHistoryEntry["before"]) ?? null,
-      after: (row.after as AuditHistoryEntry["after"]) ?? null,
-      createdAt: row.createdAt,
-    }));
+      () => this.client.auditLog.count({ where }),
+      pagination,
+    );
   }
 
   async listByCompany(
     companyId: string,
-    limit: number,
-  ): Promise<CompanyAuditEntry[]> {
-    const rows = await this.client.auditLog.findMany({
-      where: { companyId },
-      select: {
-        actorId: true,
-        action: true,
-        entity: true,
-        entityId: true,
-        before: true,
-        after: true,
-        createdAt: true,
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: limit,
-    });
-    return rows.map((row) => ({
+    options: { limit?: number; page?: number; pageSize?: number },
+  ): Promise<PageResult<CompanyAuditEntry>> {
+    const where = { companyId };
+    const select = {
+      actorId: true,
+      action: true,
+      entity: true,
+      entityId: true,
+      before: true,
+      after: true,
+      createdAt: true,
+    };
+    const orderBy = [{ createdAt: "desc" }, { id: "desc" }] as const;
+    const toEntry = (row: {
+      actorId: string;
+      action: string;
+      entity: string;
+      entityId: string;
+      before: unknown;
+      after: unknown;
+      createdAt: Date;
+    }): CompanyAuditEntry => ({
       actorId: row.actorId,
       action: row.action,
       entity: row.entity,
@@ -1213,7 +1335,33 @@ export class PrismaAuditLogRepository
       before: (row.before as CompanyAuditEntry["before"]) ?? null,
       after: (row.after as CompanyAuditEntry["after"]) ?? null,
       createdAt: row.createdAt,
-    }));
+    });
+    // A limit without a page is the export and the preview: the
+    // newest N entries, no paging involved.
+    if (options.page === undefined) {
+      const rows = await this.client.auditLog.findMany({
+        where,
+        select,
+        orderBy: [...orderBy],
+        take: options.limit,
+      });
+      const items = rows.map(toEntry);
+      return { items, total: items.length, page: 1 };
+    }
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.auditLog.findMany({
+          where,
+          select,
+          orderBy: [...orderBy],
+          skip,
+          take,
+        });
+        return rows.map(toEntry);
+      },
+      () => this.client.auditLog.count({ where }),
+      options,
+    );
   }
 }
 const leaveRequestSelect = {
@@ -1276,29 +1424,48 @@ export class PrismaLeaveRepository implements LeaveStore {
   async listByCompany(
     companyId: string,
     filters: LeaveFilters,
-  ): Promise<LeaveRequestRecord[]> {
-    const rows = await this.client.leaveRequest.findMany({
-      where: {
-        companyId,
-        status: filters.status,
-        employeeId: filters.employeeId,
+  ): Promise<PageResult<LeaveRequestRecord>> {
+    const where = {
+      companyId,
+      status: filters.status,
+      employeeId: filters.employeeId,
+    };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.leaveRequest.findMany({
+          where,
+          select: leaveRequestSelect,
+          orderBy: { startDate: "desc" },
+          skip,
+          take,
+        });
+        return rows.map(toLeaveRequestRecord);
       },
-      select: leaveRequestSelect,
-      orderBy: { startDate: "desc" },
-    });
-    return rows.map(toLeaveRequestRecord);
+      () => this.client.leaveRequest.count({ where }),
+      { page: filters.page, pageSize: filters.pageSize },
+    );
   }
 
   async listByEmployee(
     companyId: string,
     employeeId: string,
-  ): Promise<LeaveRequestRecord[]> {
-    const rows = await this.client.leaveRequest.findMany({
-      where: { companyId, employeeId },
-      select: leaveRequestSelect,
-      orderBy: { startDate: "desc" },
-    });
-    return rows.map(toLeaveRequestRecord);
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<LeaveRequestRecord>> {
+    const where = { companyId, employeeId };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.leaveRequest.findMany({
+          where,
+          select: leaveRequestSelect,
+          orderBy: { startDate: "desc" },
+          skip,
+          take,
+        });
+        return rows.map(toLeaveRequestRecord);
+      },
+      () => this.client.leaveRequest.count({ where }),
+      pagination,
+    );
   }
 
   async findById(
@@ -1359,23 +1526,35 @@ export class PrismaLeaveRepository implements LeaveStore {
 export class PrismaLeaveTypeRepository implements LeaveTypeStore {
   constructor(private readonly client: DbClient) {}
 
-  async listByCompany(companyId: string): Promise<LeaveTypeRecord[]> {
-    const rows = await this.client.leaveType.findMany({
-      where: { companyId },
-      select: {
-        id: true,
-        name: true,
-        defaultDays: true,
-        _count: { select: { requests: true } },
+  async listByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<LeaveTypeRecord>> {
+    const where = { companyId };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.leaveType.findMany({
+          where,
+          select: {
+            id: true,
+            name: true,
+            defaultDays: true,
+            _count: { select: { requests: true } },
+          },
+          orderBy: { name: "asc" },
+          skip,
+          take,
+        });
+        return rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          defaultDays: row.defaultDays,
+          requestCount: row._count.requests,
+        }));
       },
-      orderBy: { name: "asc" },
-    });
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      defaultDays: row.defaultDays,
-      requestCount: row._count.requests,
-    }));
+      () => this.client.leaveType.count({ where }),
+      pagination,
+    );
   }
 
   findById(
@@ -1477,16 +1656,29 @@ export class PrismaAttendanceRepository implements AttendanceStore {
     companyId: string,
     start: Date,
     end: Date,
-  ): Promise<AttendanceRecord[]> {
-    const rows = await this.client.attendanceRecord.findMany({
-      where: {
-        companyId,
-        checkedInAt: { gte: start, lt: end },
+    options?: AttendanceListOptions,
+  ): Promise<PageResult<AttendanceRecord>> {
+    const where = {
+      companyId,
+      checkedInAt: { gte: start, lt: end },
+      ...(options?.employeeIds
+        ? { employeeId: { in: options.employeeIds } }
+        : {}),
+    };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.attendanceRecord.findMany({
+          where,
+          select: attendanceSelect,
+          orderBy: { checkedInAt: "asc" },
+          skip,
+          take,
+        });
+        return rows.map(toAttendanceRecord);
       },
-      select: attendanceSelect,
-      orderBy: { checkedInAt: "asc" },
-    });
-    return rows.map(toAttendanceRecord);
+      () => this.client.attendanceRecord.count({ where }),
+      { page: options?.page, pageSize: options?.pageSize },
+    );
   }
 
   async listByEmployee(
@@ -1782,6 +1974,18 @@ export class PrismaSalaryRepository implements SalaryStore {
     return rows.map(toSalaryRecord);
   }
 
+  async listByEmployees(
+    companyId: string,
+    employeeIds: string[],
+  ): Promise<SalaryRecord[]> {
+    const rows = await this.client.employeeSalary.findMany({
+      where: { companyId, employeeId: { in: employeeIds } },
+      select: salarySelect,
+      orderBy: { employee: { employeeCode: "asc" } },
+    });
+    return rows.map(toSalaryRecord);
+  }
+
   async findByEmployee(
     employeeId: string,
     companyId: string,
@@ -1914,13 +2118,25 @@ function toPayslipRecord(row: PayslipRow): PayslipRecord {
 export class PrismaPayrollRepository implements PayrollStore {
   constructor(private readonly client: DbClient) {}
 
-  async listRunsByCompany(companyId: string): Promise<PayrollRunRecord[]> {
-    const rows = await this.client.payrollRun.findMany({
-      where: { companyId },
-      select: payrollRunSelect,
-      orderBy: { period: "desc" },
-    });
-    return rows.map(toPayrollRunRecord);
+  async listRunsByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<PayrollRunRecord>> {
+    const where = { companyId };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.payrollRun.findMany({
+          where,
+          select: payrollRunSelect,
+          orderBy: { period: "desc" },
+          skip,
+          take,
+        });
+        return rows.map(toPayrollRunRecord);
+      },
+      () => this.client.payrollRun.count({ where }),
+      pagination,
+    );
   }
 
   async findRunById(
@@ -2012,25 +2228,45 @@ export class PrismaPayrollRepository implements PayrollStore {
   async listPayslipsByRun(
     runId: string,
     companyId: string,
-  ): Promise<PayslipRecord[]> {
-    const rows = await this.client.payslip.findMany({
-      where: { payrollRunId: runId, companyId },
-      select: payslipSelect,
-      orderBy: { employee: { employeeCode: "asc" } },
-    });
-    return rows.map(toPayslipRecord);
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<PayslipRecord>> {
+    const where = { payrollRunId: runId, companyId };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.payslip.findMany({
+          where,
+          select: payslipSelect,
+          orderBy: { employee: { employeeCode: "asc" } },
+          skip,
+          take,
+        });
+        return rows.map(toPayslipRecord);
+      },
+      () => this.client.payslip.count({ where }),
+      pagination,
+    );
   }
 
   async listPayslipsByEmployee(
     companyId: string,
     employeeId: string,
-  ): Promise<PayslipRecord[]> {
-    const rows = await this.client.payslip.findMany({
-      where: { employeeId, companyId },
-      select: payslipSelect,
-      orderBy: { payrollRun: { period: "desc" } },
-    });
-    return rows.map(toPayslipRecord);
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<PayslipRecord>> {
+    const where = { employeeId, companyId };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.payslip.findMany({
+          where,
+          select: payslipSelect,
+          orderBy: { payrollRun: { period: "desc" } },
+          skip,
+          take,
+        });
+        return rows.map(toPayslipRecord);
+      },
+      () => this.client.payslip.count({ where }),
+      pagination,
+    );
   }
 
   async findPayslipById(
@@ -2143,13 +2379,25 @@ export class PrismaFeatureAccessProposalRepository
     return toProposalRecord(row);
   }
 
-  async listPendingByCompany(companyId: string): Promise<ProposalRecord[]> {
-    const rows = await this.client.featureAccessProposal.findMany({
-      where: { companyId, status: "PENDING" },
-      select: proposalSelect,
-      orderBy: { createdAt: "asc" },
-    });
-    return rows.map(toProposalRecord);
+  async listPendingByCompany(
+    companyId: string,
+    pagination?: PaginationOptions,
+  ): Promise<PageResult<ProposalRecord>> {
+    const where = { companyId, status: "PENDING" as const };
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.featureAccessProposal.findMany({
+          where,
+          select: proposalSelect,
+          orderBy: { createdAt: "asc" },
+          skip,
+          take,
+        });
+        return rows.map(toProposalRecord);
+      },
+      () => this.client.featureAccessProposal.count({ where }),
+      pagination,
+    );
   }
 
   async findById(

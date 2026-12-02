@@ -290,7 +290,7 @@ export async function deleteDepartment(id: string): Promise<OrgFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   enterTenantContext({ userId, companyId });
   const { departments, audit } = stores();
-  const rows = await departments.listByCompany(companyId);
+  const { items: rows } = await departments.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);
   if (!row) {
     return {
@@ -422,7 +422,7 @@ export async function deletePosition(id: string): Promise<OrgFormState> {
   const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
   enterTenantContext({ userId, companyId });
   const { positions, audit } = stores();
-  const rows = await positions.listByCompany(companyId);
+  const { items: rows } = await positions.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);
   if (!row) {
     return {

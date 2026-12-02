@@ -4,6 +4,7 @@ import { formatDateTime } from "@/lib/attendance";
 import { requireCompany } from "@/lib/auth-helpers";
 import { canApproveProposal, positionFormLevels } from "@/lib/feature-access";
 import { canProposeForPosition } from "@/lib/feature-access-management";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaCompanyRepository,
@@ -13,14 +14,20 @@ import {
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import Pagination from "@/components/Pagination";
 import SettingsNav from "../SettingsNav";
 import PendingProposalRow from "./PendingProposalRow";
 import PositionAccessForm from "./PositionAccessForm";
 
-export default async function FeatureAccessPage() {
+export default async function FeatureAccessPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string; proposalPage?: string }>;
+}) {
   const { userId, role, companyId } = await requireCompany();
   enterTenantContext({ userId, companyId });
   if (role === "EMPLOYEE") redirect("/app");
+  const params = await searchParams;
   const t = await getTranslations("featureAccess");
   const locale = await getLocale();
   const client = createPrismaClient();
@@ -29,11 +36,18 @@ export default async function FeatureAccessPage() {
   const employees = new PrismaEmployeeRepository(client);
   const access = new PrismaPositionFeatureAccessRepository(client);
   const proposals = new PrismaFeatureAccessProposalRepository(client);
-  const [profile, positionRows, pending] = await Promise.all([
+  const page = parsePage(params.page);
+  const proposalPage = parsePage(params.proposalPage);
+  const [profile, positionPage, proposalPageResult] = await Promise.all([
     companies.findProfile(companyId),
-    positions.listByCompany(companyId),
-    proposals.listPendingByCompany(companyId),
+    positions.listByCompany(companyId, { page, pageSize: PAGE_SIZE }),
+    proposals.listPendingByCompany(companyId, {
+      page: proposalPage,
+      pageSize: PAGE_SIZE,
+    }),
   ]);
+  const positionRows = positionPage.items;
+  const pending = proposalPageResult.items;
   const timezone = profile?.timezone ?? "UTC";
   const positionViews = await Promise.all(
     positionRows.map(async (position) => {
@@ -91,6 +105,13 @@ export default async function FeatureAccessPage() {
             ))}
           </ul>
         )}
+        <Pagination
+          page={proposalPageResult.page}
+          total={proposalPageResult.total}
+          basePath="/app/settings/feature-access"
+          params={{ page: params.page }}
+          paramName="proposalPage"
+        />
       </section>
       <section className="mt-8">
         <h2 className="text-lg font-medium">{t("positions")}</h2>
@@ -109,6 +130,12 @@ export default async function FeatureAccessPage() {
             />
           ))
         )}
+        <Pagination
+          page={positionPage.page}
+          total={positionPage.total}
+          basePath="/app/settings/feature-access"
+          params={{ proposalPage: params.proposalPage }}
+        />
       </section>
     </div>
   );

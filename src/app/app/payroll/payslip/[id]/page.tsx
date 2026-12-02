@@ -2,13 +2,16 @@ import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { buildPaycheckDocument, paycheckLabels } from "@/lib/paycheck";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import {
+  PrismaCompanyRepository,
   PrismaEmployeeRepository,
   PrismaPayrollRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
+import PaycheckPreview from "@/components/PaycheckPreview";
 import StatusPill from "../../StatusPill";
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -43,18 +46,39 @@ export default async function Page({
   const backHref =
     role === "EMPLOYEE" ? "/app/payroll" : `/app/payroll/${slip.payrollRunId}`;
   const backLabel = role === "EMPLOYEE" ? t("back") : t("backToRun");
+  // The PDF preview is a finalized-run-only option: draft amounts
+  // can still change, so no PDF exists for them.
+  const profile = await new PrismaCompanyRepository(client).findProfile(
+    companyId,
+  );
+  const paycheckDoc =
+    slip.runStatus === "FINALIZED"
+      ? buildPaycheckDocument({
+          companyName: profile?.name ?? "",
+          employeeName: slip.employeeName,
+          employeeCode: slip.employeeCode,
+          period: slip.period,
+          periodLabel: formatPeriod(slip.period, locale),
+          breakdown: slip.breakdown,
+          labels: paycheckLabels(t),
+          formatAmount: (amount) => formatIDR(amount, locale),
+        })
+      : null;
   return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h1 className="text-2xl font-bold">
           {slip.employeeName} ({slip.employeeCode})
         </h1>
-        <Link
-          href={backHref}
-          className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
-        >
-          {backLabel}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {paycheckDoc && <PaycheckPreview document={paycheckDoc} />}
+          <Link
+            href={backHref}
+            className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+          >
+            {backLabel}
+          </Link>
+        </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <p className="text-sm text-muted">

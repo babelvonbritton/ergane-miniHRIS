@@ -2,6 +2,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireModuleAccess } from "@/lib/auth-helpers";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
+import { buildPaycheckDocument, paycheckLabels } from "@/lib/paycheck";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -12,12 +14,16 @@ import {
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
 import FinalizeButton from "../FinalizeButton";
+import Pagination from "@/components/Pagination";
+import PaycheckPreview from "@/components/PaycheckPreview";
 import StatusPill from "../StatusPill";
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ page?: string }>;
 }) {
   const { id } = await params;
   const { userId, role, companyId, access } = await requireModuleAccess("PAYROLL", "VIEW");
@@ -35,8 +41,16 @@ export default async function Page({
   const timezone =
     (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
     "UTC";
-  const slips = await payroll.listPayslipsByRun(id, companyId);
-  const active = await employees.listByCompany(companyId, {
+  const companyName =
+    (await new PrismaCompanyRepository(client).findProfile(companyId))
+      ?.name ?? "";
+  const page = parsePage((await searchParams).page);
+  const slipPage = await payroll.listPayslipsByRun(id, companyId, {
+    page,
+    pageSize: PAGE_SIZE,
+  });
+  const slips = slipPage.items;
+  const { items: active } = await employees.listByCompany(companyId, {
     status: "ACTIVE",
   });
   const included = new Set(slips.map((slip) => slip.employeeId));
@@ -100,7 +114,12 @@ export default async function Page({
       {skipped.length > 0 && (
         <p className="mt-4 text-sm text-muted">
           {t("skipped", { count: skipped.length })}{" "}
-          {skipped.map((employee) => employee.fullName).join(", ")}
+          {skipped
+            .slice(0, 10)
+            .map((employee) => employee.fullName)
+            .join(", ")}
+          {skipped.length > 10 &&
+            ` ${t("skippedMore", { count: skipped.length - 10 })}`}
         </p>
       )}
 
@@ -129,6 +148,11 @@ export default async function Page({
                 <th scope="col" className="px-4 py-3 text-right font-medium">
                   {t("net")}
                 </th>
+                {run.status === "FINALIZED" && (
+                  <th scope="col" className="px-4 py-3 text-right font-medium">
+                    {t("paycheck")}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -160,12 +184,35 @@ export default async function Page({
                   <td className="px-4 py-3 text-right font-medium">
                     {formatIDR(slip.net, locale)}
                   </td>
+                  {run.status === "FINALIZED" && (
+                    <td className="px-4 py-3 text-right">
+                      <PaycheckPreview
+                        document={buildPaycheckDocument({
+                          companyName,
+                          employeeName: slip.employeeName,
+                          employeeCode: slip.employeeCode,
+                          period: slip.period,
+                          periodLabel: formatPeriod(slip.period, locale),
+                          breakdown: slip.breakdown,
+                          labels: paycheckLabels(t),
+                          formatAmount: (amount) =>
+                            formatIDR(amount, locale),
+                        })}
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <Pagination
+        page={slipPage.page}
+        total={slipPage.total}
+        basePath={`/app/payroll/${run.id}`}
+        params={{}}
+      />
 
       {canManage && run.status === "DRAFT" && (
         <div>

@@ -29,7 +29,7 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
       findById: async () => null,
       findByEmail: async () => null,
       findByEmailInCompany: async () => null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async (input) => {
         const user: UserRecord = {
           id: "u1",
@@ -64,7 +64,7 @@ function makeDeps(overrides: Partial<InvitationDeps> = {}) {
       findValidByEmail: async () => invitation,
       findValidByEmailAndCompany: async (_email, companyId) =>
         companyId === "c1" ? invitation : null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async (input) => {
         const createdInvitation: InvitationRecord = {
           id: "inv-new",
@@ -115,7 +115,7 @@ test("an existing user is returned without creating anything", async () => {
       findById: async () => null,
       findByEmail: async () => existing,
       findByEmailInCompany: async () => null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async () => {
         throw new Error("must not create");
       },
@@ -154,7 +154,7 @@ test("no invitation means no user is created", async () => {
       findById: async () => null,
       findValidByEmail: async () => null,
       findValidByEmailAndCompany: async () => null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async () => {
         throw new Error("must not create");
       },
@@ -190,7 +190,7 @@ test("granting a role with no invitation creates one that lasts 30 days", async 
       findById: async () => null,
       findValidByEmail: async () => null,
       findValidByEmailAndCompany: async () => null,
-      listByCompany: async () => [],
+      listByCompany: async () => ({ items: [], total: 0, page: 1 }),
       create: async (input) => {
         const invitation: InvitationRecord = {
           id: "inv-new",

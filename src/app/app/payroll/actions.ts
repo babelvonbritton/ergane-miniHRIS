@@ -86,7 +86,7 @@ export async function createPayrollRun(
     return { ok: false, errors: { form: "duplicate" }, values };
   }
   const settings = await company.findPayrollSettings(companyId);
-  const active = await employees.listByCompany(companyId, {
+  const { items: active } = await employees.listByCompany(companyId, {
     status: "ACTIVE",
   });
   const salaryRows = await salaries.listByCompany(companyId);
