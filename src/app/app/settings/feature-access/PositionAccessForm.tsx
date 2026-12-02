@@ -2,7 +2,6 @@
 
 import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
-import RoleBadge from "@/components/RoleBadge";
 import {
   PERMISSION_CATALOG,
   type Permission,
@@ -69,23 +68,9 @@ export default function PositionAccessForm({
       {holders.length === 0 ? (
         <p className="mt-1 text-sm text-muted">{t("noHolders")}</p>
       ) : (
-        <ul className="mt-2">
-          {holders.map((holder) => (
-            <li
-              key={holder.id}
-              className="flex flex-wrap items-center gap-2 border-b border-border py-1.5 text-sm last:border-b-0"
-            >
-              <span>
-                {holder.fullName} ({holder.employeeCode})
-              </span>
-              {holder.role ? (
-                <RoleBadge role={holder.role} />
-              ) : (
-                <span className="text-muted">—</span>
-              )}
-            </li>
-          ))}
-        </ul>
+        <p className="mt-1 text-sm text-muted">
+          {t("holdersCount", { count: holders.length })}
+        </p>
       )}
       {!editable && (
         <>
