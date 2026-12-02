@@ -9,6 +9,7 @@ import {
   permissionsAboveOwnAccess,
   type Permission,
 } from "./permissions";
+import { logError } from "./error-log";
 import { ProposalNotPendingError } from "./repositories";
 import type {
   AuditLogWriter,
@@ -168,6 +169,7 @@ export async function decideProposal(
       if (error instanceof ProposalNotPendingError) {
         return { ok: false, error: "notPending" };
       }
+      await logError(null, { context: "featureAccess.approve", error });
       throw error;
     }
     await deps.access.upsertPermissions(
@@ -205,6 +207,7 @@ export async function decideProposal(
     if (error instanceof ProposalNotPendingError) {
       return { ok: false, error: "notPending" };
     }
+    await logError(null, { context: "featureAccess.reject", error });
     throw error;
   }
   await deps.audit.write({

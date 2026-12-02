@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { EmploymentStatus, Role } from "@/generated/client";
 import { requirePermission } from "@/lib/auth-helpers";
 import { createEmployeeRecord } from "@/lib/employee-creation";
+import { logError } from "@/lib/error-log";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
@@ -12,6 +13,7 @@ import {
   PrismaCompanyRepository,
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
+  PrismaErrorLogRepository,
   PrismaInvitationRepository,
   PrismaPositionRepository,
   PrismaUserRepository,
@@ -42,6 +44,7 @@ function stores() {
     memberships: new PrismaCompanyMembershipRepository(client),
     invitations: new PrismaInvitationRepository(client),
     audit: new PrismaAuditLogRepository(client),
+    errorLog: new PrismaErrorLogRepository(client),
   };
 }
 
@@ -289,7 +292,7 @@ export async function renameDepartment(
 export async function deleteDepartment(id: string): Promise<OrgFormState> {
   const { userId, companyId } = await requirePermission("employees.organization.manage");
   enterTenantContext({ userId, companyId });
-  const { departments, audit } = stores();
+  const { departments, audit, errorLog } = stores();
   const { items: rows } = await departments.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);
   if (!row) {
@@ -316,6 +319,7 @@ export async function deleteDepartment(id: string): Promise<OrgFormState> {
         values: { name: "", departmentId: "" },
       };
     }
+    await logError(errorLog, { context: "employees.deleteDepartment", error });
     throw error;
   }
   await audit.write({
@@ -421,7 +425,7 @@ export async function renamePosition(
 export async function deletePosition(id: string): Promise<OrgFormState> {
   const { userId, companyId } = await requirePermission("employees.organization.manage");
   enterTenantContext({ userId, companyId });
-  const { positions, audit } = stores();
+  const { positions, audit, errorLog } = stores();
   const { items: rows } = await positions.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);
   if (!row) {
@@ -448,6 +452,7 @@ export async function deletePosition(id: string): Promise<OrgFormState> {
         values: { name: "", departmentId: "" },
       };
     }
+    await logError(errorLog, { context: "employees.deletePosition", error });
     throw error;
   }
   await audit.write({

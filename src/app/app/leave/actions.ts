@@ -11,10 +11,12 @@ import {
   type LeaveFormValues,
   type LeaveTypeFormValues,
 } from "@/lib/leave-validation";
+import { logError } from "@/lib/error-log";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
   PrismaEmployeeRepository,
+  PrismaErrorLogRepository,
   PrismaLeaveRepository,
   PrismaLeaveTypeRepository,
   PrismaUserRepository,
@@ -33,6 +35,7 @@ function stores() {
     leave: new PrismaLeaveRepository(client),
     leaveTypes: new PrismaLeaveTypeRepository(client),
     audit: new PrismaAuditLogRepository(client),
+    errorLog: new PrismaErrorLogRepository(client),
   };
 }
 
@@ -278,7 +281,7 @@ export async function deleteLeaveType(
 ): Promise<LeaveTypeFormState> {
   const { userId, companyId } = await requirePermission("leave.types.manage");
   enterTenantContext({ userId, companyId });
-  const { leaveTypes, audit } = stores();
+  const { leaveTypes, audit, errorLog } = stores();
   const { items: rows } = await leaveTypes.listByCompany(companyId);
   const row = rows.find((candidate) => candidate.id === id);
   if (!row) {
@@ -305,6 +308,7 @@ export async function deleteLeaveType(
         values: { name: "", defaultDays: "" },
       };
     }
+    await logError(errorLog, { context: "leave.deleteLeaveType", error });
     throw error;
   }
   await audit.write({

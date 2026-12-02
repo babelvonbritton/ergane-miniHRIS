@@ -7,12 +7,14 @@ import {
   parseMapsLink,
   resolveShortMapsLink,
 } from "@/lib/maps-link";
+import { logError } from "@/lib/error-log";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAuditLogRepository,
   PrismaCompanyMembershipRepository,
   PrismaCompanyRepository,
   PrismaEmployeeRepository,
+  PrismaErrorLogRepository,
   PrismaInvitationRepository,
   PrismaUserRepository,
 } from "@/lib/prisma-repositories";
@@ -40,6 +42,7 @@ function stores() {
     memberships: new PrismaCompanyMembershipRepository(client),
     invitations: new PrismaInvitationRepository(client),
     audit: new PrismaAuditLogRepository(client),
+    errorLog: new PrismaErrorLogRepository(client),
   };
 }
 
@@ -112,7 +115,7 @@ export async function saveCompanyProfile(
       values,
     };
   }
-  const { company, audit } = stores();
+  const { company, audit, errorLog } = stores();
   const before = await company.findProfile(companyId);
   if (!before) return { ok: false, errors: { form: "notFound" }, values };
   const radius = values.officeRadiusM.trim();
@@ -131,6 +134,7 @@ export async function saveCompanyProfile(
     if (error instanceof RecordNotFoundError) {
       return { ok: false, errors: { form: "notFound" }, values };
     }
+    await logError(errorLog, { context: "settings.updateProfile", error });
     throw error;
   }
   await audit.write({

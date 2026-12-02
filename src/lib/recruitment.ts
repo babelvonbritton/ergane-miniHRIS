@@ -14,6 +14,7 @@ import {
   type CreateEmployeeDeps,
   type CreateEmployeeError,
 } from "./employee-creation";
+import { logError } from "./error-log";
 import { isUniqueConstraintError } from "./prisma-errors";
 import type {
   ApplicantDetails,
@@ -231,7 +232,10 @@ export async function applyForPosting(
         // The unique index is the enforcement when two
         // applications for the same email race: the loser gets
         // the friendly duplicate error, and its CV is deleted.
-        if (!isUniqueConstraintError(error)) throw error;
+        if (!isUniqueConstraintError(error)) {
+          await logError(null, { context: "recruitment.apply", error });
+          throw error;
+        }
         await storage.delete(input.cvKey).catch(() => {});
         return { ok: false, error: "duplicate" };
       }

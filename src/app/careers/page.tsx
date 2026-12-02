@@ -7,6 +7,7 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import Pagination from "@/components/Pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
+import { logError } from "@/lib/error-log";
 import { PAGE_SIZE, parsePage, type PageResult } from "@/lib/pagination";
 import type { JobPostingRecord } from "@/lib/repositories";
 
@@ -53,7 +54,10 @@ export default async function CareersPage({
       page,
       pageSize: PAGE_SIZE,
     });
-  } catch {
+  } catch (error) {
+    // The public careers page has no company to scope a row to:
+    // the failure is logged to the console only.
+    await logError(null, { context: "careers.list", error });
     postingPage = null;
   }
   const shown = postingPage?.items ?? FALLBACK_POSTINGS;

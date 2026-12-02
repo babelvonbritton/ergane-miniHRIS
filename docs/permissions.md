@@ -1,4 +1,4 @@
-# Ergane permission matrix (v0.13.0)
+# Ergane permission matrix (v0.14.0)
 
 Feature access is granular: every module is split into sections, and
 every section into actions. Each action is one permission key. A
@@ -55,14 +55,15 @@ permission; no row means the role template decides.
 | Settings | Users | `settings.users.setActive` | Activate or deactivate a user |
 | Settings | Users | `settings.users.revokeInvitation` | Revoke an invitation |
 | Settings | Audit log | `settings.audit.view` | View the audit log and download the export |
+| Settings | Error log | `settings.errorLog.view` | View the error log and download the export |
 | Settings | Feature access | `settings.featureAccess.view` | View the feature access page |
 | Settings | Feature access | `settings.featureAccess.propose` | Save a position's permissions (propose, or apply at once for the Owner) |
 
-47 permissions in total.
+48 permissions in total.
 
 ## Role template
 
-- **Owner, C-Level, Director, HR:** all 47 permissions.
+- **Owner, C-Level, Director, HR:** all 48 permissions.
 - **Manager** (16): `employees.directory.view`;
   `attendance.self.view`, `attendance.self.checkIn`,
   `attendance.self.checkOut`; `leave.requests.view`,
@@ -105,6 +106,16 @@ permission of the module.
   `recruitment.applicants.view`, `recruitment.applicants.downloadCv`.
 - SETTINGS VIEW: `settings.profile.view`, `settings.users.view`,
   `settings.audit.view`, `settings.featureAccess.view`.
+
+## Error-log backfill (migration 0016)
+
+The error log is new in v0.14.0, so no old row maps to it
+directly. Migration 0016 grants `settings.errorLog.view` to
+every position whose rows already grant `settings.audit.view`:
+the error log has the same audience as the audit log. A
+position with no audit row, or an explicit denial of audit
+view, falls back to the role template, which grants the error
+log to Owner, C-Level, Director and HR only.
 
 ## Dashboard visibility
 

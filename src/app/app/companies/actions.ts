@@ -10,12 +10,14 @@ import {
   type CompanyCreateFormValues,
 } from "@/lib/company-validation";
 import { createCreationIdempotency } from "@/lib/creation-idempotency";
+import { logError } from "@/lib/error-log";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaApplicationStageRepository,
   PrismaAuditLogRepository,
   PrismaCompanyMembershipRepository,
   PrismaCompanyRepository,
+  PrismaErrorLogRepository,
   PrismaLeaveTypeRepository,
 } from "@/lib/prisma-repositories";
 import { COMPANY_COOKIE, enterTenantContext } from "@/lib/tenant-context";
@@ -104,7 +106,11 @@ export async function createCompanyAction(
       normalizeCompanyCreateForm(values),
     );
     companyId = company.id;
-  } catch {
+  } catch (error) {
+    await logError(new PrismaErrorLogRepository(client), {
+      context: "companies.create",
+      error,
+    });
     if (idempotency) {
       try {
         await idempotency.release(token);

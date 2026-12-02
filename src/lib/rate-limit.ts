@@ -1,5 +1,6 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { logError } from "./error-log";
 
 export type RateLimitDecision = {
   allowed: boolean;
@@ -67,7 +68,10 @@ export async function isApplyAllowed(ip: string): Promise<boolean> {
   try {
     const decision = await createApplyRateLimiter().check(`apply:${ip}`);
     return decision.allowed;
-  } catch {
+  } catch (error) {
+    // Rate limiting is best-effort: a Redis outage must not lock
+    // anyone out of applying. The outage is still logged.
+    await logError(null, { context: "rate-limit.apply", error });
     return true;
   }
 }
@@ -79,9 +83,10 @@ export async function authRateLimitResponse(
   let decision: RateLimitDecision;
   try {
     decision = await limiter.check(`auth:${ip}`);
-  } catch {
+  } catch (error) {
     // Rate limiting is best-effort: a Redis outage must not lock
-    // everyone out of login.
+    // everyone out of login. The outage is still logged.
+    await logError(null, { context: "rate-limit.auth", error });
     return null;
   }
   if (decision.allowed) return null;

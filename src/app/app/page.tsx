@@ -19,12 +19,14 @@ import type {
 } from "@/lib/dashboard";
 import { dashboardSections } from "@/lib/dashboard-visibility";
 import { loadEffectiveAccess } from "@/lib/effective-access";
+import { logError } from "@/lib/error-log";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaAttendanceRepository,
   PrismaDepartmentRepository,
   PrismaEmployeeRepository,
+  PrismaErrorLogRepository,
   PrismaJobPostingRepository,
   PrismaLeaveRepository,
   PrismaLeaveRequestRepository,
@@ -62,6 +64,7 @@ export default async function DashboardPage() {
   const employees = new PrismaEmployeeRepository(prisma);
   const attendance = new PrismaAttendanceRepository(prisma);
   const leave = new PrismaLeaveRepository(prisma);
+  const errors = new PrismaErrorLogRepository(prisma);
 
   // A common employee sees only their own attendance and leave.
   // No company-wide element, count, or statistic is loaded for
@@ -86,8 +89,16 @@ export default async function DashboardPage() {
         own.id,
         own.joinDate,
         now,
-      ).catch(() => null),
-      getPersonalLeave({ leave }, companyId, own.id).catch(() => null),
+      ).catch(async (error) => {
+        await logError(errors, { context: "dashboard.personal", error });
+        return null;
+      }),
+      getPersonalLeave({ leave }, companyId, own.id).catch(
+        async (error) => {
+          await logError(errors, { context: "dashboard.personal", error });
+          return null;
+        },
+      ),
     ]);
     return (
       <div>
@@ -177,7 +188,8 @@ export default async function DashboardPage() {
       },
       companyId,
     );
-  } catch {
+  } catch (error) {
+    await logError(errors, { context: "dashboard.counts", error });
     counts = null;
   }
   if (!counts) {
@@ -203,7 +215,10 @@ export default async function DashboardPage() {
           { attendance, employees },
           companyId,
           now,
-        ).catch(() => null)
+        ).catch(async (error) => {
+          await logError(errors, { context: "dashboard.attendance", error });
+          return null;
+        })
       : null,
     sections.leave
       ? getLeaveMonth(
@@ -213,13 +228,19 @@ export default async function DashboardPage() {
           },
           companyId,
           now,
-        ).catch(() => null)
+        ).catch(async (error) => {
+          await logError(errors, { context: "dashboard.leave", error });
+          return null;
+        })
       : null,
     sections.payroll
       ? getFinalizedPayrollPeriods(
           { payroll: new PrismaPayrollRepository(prisma) },
           companyId,
-        ).catch(() => null)
+        ).catch(async (error) => {
+          await logError(errors, { context: "dashboard.payroll", error });
+          return null;
+        })
       : null,
   ]);
   // The count cards follow the same visibility rules as the

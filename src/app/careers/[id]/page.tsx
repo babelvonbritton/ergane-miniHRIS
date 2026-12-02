@@ -6,6 +6,7 @@ import CompanyBadge from "@/components/CompanyBadge";
 import ErganeLockup from "@/components/ErganeLockup";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { isCvStorageConfigured } from "@/lib/cv-storage";
+import { logError } from "@/lib/error-log";
 import { formatIDR } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaJobPostingRepository } from "@/lib/prisma-repositories";
@@ -26,7 +27,10 @@ export default async function CareersDetailPage({
     posting = await new PrismaJobPostingRepository(prisma).findPublishedById(
       id,
     );
-  } catch {
+  } catch (error) {
+    // The public careers page has no company to scope a row to:
+    // the failure is logged to the console only.
+    await logError(null, { context: "careers.detail", error });
     posting = null;
   }
   if (!posting) notFound();

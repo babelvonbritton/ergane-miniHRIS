@@ -5,6 +5,7 @@
 // prefix, grants the role, and writes the audit row.
 import type { Role } from "@/generated/client";
 import { canAssignRole, canChangeUserRole } from "./access";
+import { logError } from "./error-log";
 import { grantInvitation } from "./invitations";
 import { isUniqueConstraintError } from "./prisma-errors";
 import { suggestEmployeeCode } from "./employee-validation";
@@ -130,7 +131,10 @@ export async function createEmployeeRecord(
         joinDate: input.joinDate,
       });
     } catch (error) {
-      if (!isUniqueConstraintError(error)) throw error;
+      if (!isUniqueConstraintError(error)) {
+        await logError(null, { context: "employee-creation", error });
+        throw error;
+      }
     }
   }
   if (!created) return { ok: false, error: "unknown" };

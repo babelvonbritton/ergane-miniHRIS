@@ -37,6 +37,9 @@ import type {
   EmployeeRecord,
   EmployeeStore,
   EmployeeWithoutUser,
+  ErrorLogEntry,
+  ErrorLogReader,
+  ErrorLogWriter,
   ExpiredPosting,
   FeatureAccessProposalStore,
   InvitationLookup,
@@ -60,6 +63,7 @@ import type {
   MembershipWithCompany,
   LeaveTypeStore,
   NewInvitation,
+  NewErrorLogEntry,
   NewPayslip,
   NewUser,
   OfficeLocation,
@@ -1365,6 +1369,135 @@ export class PrismaAuditLogRepository
     );
   }
 }
+
+export class PrismaErrorLogRepository
+  implements ErrorLogWriter, ErrorLogReader
+{
+  constructor(private readonly client: DbClient) {}
+
+  async write(entry: NewErrorLogEntry): Promise<ErrorLogEntry> {
+    const row = await this.client.errorLog.create({
+      data: {
+        companyId: entry.companyId,
+        actorId: entry.actorId,
+        code: entry.code,
+        message: entry.message,
+        stack: entry.stack,
+        context: entry.context,
+        digest: entry.digest,
+      },
+    });
+    return toErrorLogEntry(row);
+  }
+
+  // Keeps the newest `keep` entries (newest first, id as the
+  // tie-break for rows created in the same millisecond) and
+  // deletes the rest.
+  async purgeBeyondLimit(
+    companyId: string,
+    keep: number,
+  ): Promise<number> {
+    const total = await this.client.errorLog.count({
+      where: { companyId },
+    });
+    if (total <= keep) return 0;
+    const kept = await this.client.errorLog.findMany({
+      where: { companyId },
+      select: { id: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: keep,
+    });
+    const result = await this.client.errorLog.deleteMany({
+      where: {
+        companyId,
+        id: { notIn: kept.map((row) => row.id) },
+      },
+    });
+    return result.count;
+  }
+
+  async listByCompany(
+    companyId: string,
+    options: { limit?: number; page?: number; pageSize?: number },
+  ): Promise<PageResult<ErrorLogEntry>> {
+    const where = { companyId };
+    const select = {
+      id: true,
+      companyId: true,
+      code: true,
+      actorId: true,
+      message: true,
+      stack: true,
+      context: true,
+      digest: true,
+      createdAt: true,
+    };
+    const orderBy = [{ createdAt: "desc" }, { id: "desc" }] as const;
+    // A limit without a page is the export and the preview: the
+    // newest N entries, no paging involved.
+    if (options.page === undefined) {
+      const rows = await this.client.errorLog.findMany({
+        where,
+        select,
+        orderBy: [...orderBy],
+        take: options.limit,
+      });
+      const items = rows.map(toErrorLogEntry);
+      return { items, total: items.length, page: 1 };
+    }
+    return pageQuery(
+      async (skip, take) => {
+        const rows = await this.client.errorLog.findMany({
+          where,
+          select,
+          orderBy: [...orderBy],
+          skip,
+          take,
+        });
+        return rows.map(toErrorLogEntry);
+      },
+      () => this.client.errorLog.count({ where }),
+      options,
+    );
+  }
+
+  async findRecentByDigest(
+    companyId: string,
+    digest: string,
+    since: Date,
+  ): Promise<ErrorLogEntry | null> {
+    const row = await this.client.errorLog.findFirst({
+      where: { companyId, digest, createdAt: { gte: since } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    return row ? toErrorLogEntry(row) : null;
+  }
+}
+
+function toErrorLogEntry(row: {
+  id: string;
+  companyId: string;
+  code: string;
+  actorId: string | null;
+  message: string;
+  stack: string | null;
+  context: string;
+  digest: string | null;
+  createdAt: Date;
+}): ErrorLogEntry {
+  return {
+    id: row.id,
+    companyId: row.companyId,
+    code: row.code,
+    actorId: row.actorId,
+    message: row.message,
+    stack: row.stack,
+    context: row.context,
+    digest: row.digest,
+    createdAt: row.createdAt,
+  };
+}
+
 const leaveRequestSelect = {
   id: true,
   employeeId: true,

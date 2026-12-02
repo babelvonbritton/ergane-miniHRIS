@@ -112,3 +112,26 @@ test("migration 0015 replaces per-module levels with per-permission rows", () =>
   expect(sql).toContain('CREATE POLICY "PositionPermission_delete"');
   expect(sql).not.toContain('CREATE POLICY "PositionPermission_update"');
 });
+
+test("migration 0016 creates the error log and backfills its permission", () => {
+  const sql = readMigration("0016_error_log");
+  expect(sql).toContain('CREATE TABLE "ErrorLog"');
+  expect(sql).toContain('"code" TEXT NOT NULL');
+  expect(sql).toContain('"digest" TEXT');
+  expect(sql).toContain(
+    'ALTER TABLE "ErrorLog" ADD CONSTRAINT "ErrorLog_companyId_fkey"',
+  );
+  // The error log has the same audience as the audit log: a
+  // position whose rows grant audit view also gets error-log view.
+  expect(sql).toContain("'settings.errorLog.view'");
+  expect(sql).toContain(
+    "WHERE \"permission\" = 'settings.audit.view' AND \"granted\" = true",
+  );
+  // Append-only like the audit log: select, insert and delete
+  // policies, no update policy.
+  expect(sql).toContain('ALTER TABLE "ErrorLog" ENABLE ROW LEVEL SECURITY');
+  expect(sql).toContain('CREATE POLICY "ErrorLog_select"');
+  expect(sql).toContain('CREATE POLICY "ErrorLog_insert"');
+  expect(sql).toContain('CREATE POLICY "ErrorLog_delete"');
+  expect(sql).not.toContain('CREATE POLICY "ErrorLog_update"');
+});

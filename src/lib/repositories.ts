@@ -634,6 +634,54 @@ export interface AuditLogReader {
   ): Promise<PageResult<CompanyAuditEntry>>;
 }
 
+// One stored error-log row: the code is the short reference the
+// user reports, the digest the Next.js error digest when the row
+// came from an error boundary.
+export type ErrorLogEntry = {
+  id: string;
+  companyId: string;
+  code: string;
+  actorId: string | null;
+  message: string;
+  stack: string | null;
+  context: string;
+  digest: string | null;
+  createdAt: Date;
+};
+
+export type NewErrorLogEntry = {
+  companyId: string;
+  actorId: string | null;
+  code: string;
+  message: string;
+  stack: string | null;
+  context: string;
+  digest: string | null;
+};
+
+export interface ErrorLogWriter {
+  write(entry: NewErrorLogEntry): Promise<ErrorLogEntry>;
+  // Deletes all but the newest `keep` entries for the company and
+  // returns how many were deleted. The stored log is capped, not
+  // expired: the daily cron calls this with the retention cap.
+  purgeBeyondLimit(companyId: string, keep: number): Promise<number>;
+}
+
+export interface ErrorLogReader {
+  listByCompany(
+    companyId: string,
+    options: { limit?: number; page?: number; pageSize?: number },
+  ): Promise<PageResult<ErrorLogEntry>>;
+  // The newest row for one error digest since `since`, for the
+  // error boundary's dedupe: reporting the same error twice
+  // returns the code already stored.
+  findRecentByDigest(
+    companyId: string,
+    digest: string,
+    since: Date,
+  ): Promise<ErrorLogEntry | null>;
+}
+
 export type AttendanceRecord = {
   id: string;
   employeeId: string;

@@ -18,11 +18,13 @@ import {
   type SalaryFormValues,
   type SettingsFormValues,
 } from "@/lib/payroll-validation";
+import { logError } from "@/lib/error-log";
 import { createPrismaClient } from "@/lib/prisma";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import {
   PrismaAuditLogRepository,
   PrismaCompanyRepository,
+  PrismaErrorLogRepository,
   PrismaEmployeeRepository,
   PrismaPayrollRepository,
   PrismaSalaryRepository,
@@ -46,6 +48,7 @@ function stores() {
     salaries: new PrismaSalaryRepository(client),
     payroll: new PrismaPayrollRepository(client),
     audit: new PrismaAuditLogRepository(client),
+    errorLog: new PrismaErrorLogRepository(client),
   };
 }
 
@@ -81,7 +84,7 @@ export async function createPayrollRun(
     Number(values.month.trim()),
   );
   const end = periodEnd(period) as Date;
-  const { client, company, employees, salaries, payroll } = stores();
+  const { client, company, employees, salaries, payroll, errorLog } = stores();
   if (await payroll.findRunByPeriod(companyId, period)) {
     return { ok: false, errors: { form: "duplicate" }, values };
   }
@@ -152,7 +155,10 @@ export async function createPayrollRun(
       return created;
     });
   } catch (error) {
-    if (!isUniqueConstraintError(error)) throw error;
+    if (!isUniqueConstraintError(error)) {
+      await logError(errorLog, { context: "payroll.createRun", error });
+      throw error;
+    }
     return { ok: false, errors: { form: "duplicate" }, values };
   }
   redirect(`/app/payroll/${run.id}`);
@@ -232,7 +238,7 @@ export async function saveSalary(
   const values = readSalaryValues(formData);
   const errors = validateSalaryForm(values);
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
-  const { salaries, audit } = stores();
+  const { salaries, audit, errorLog } = stores();
   const before = await salaries.findByEmployee(employeeId, companyId);
   const allowances = values.allowances
     .filter((item) => item.name.trim() || item.amount.trim())
@@ -272,6 +278,7 @@ export async function saveSalary(
     if (error instanceof RecordNotFoundError) {
       return { ok: false, errors: { form: "notFound" }, values };
     }
+    await logError(errorLog, { context: "payroll.saveSalary", error });
     throw error;
   }
 }

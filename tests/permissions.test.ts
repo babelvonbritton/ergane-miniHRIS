@@ -3,6 +3,8 @@
 // invariant under test: with no position rows, the permission
 // sets reproduce the old none/view/manage template exactly.
 import { test, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   ALL_PERMISSIONS,
   canApproveProposal,
@@ -30,14 +32,14 @@ function fullMap(granted: boolean): Record<Permission, boolean> {
 
 const ALL_GRANTED = fullMap(true);
 
-test("the catalog holds 47 unique permissions across six modules", () => {
-  expect(ALL_PERMISSIONS).toHaveLength(47);
-  expect(new Set(ALL_PERMISSIONS).size).toBe(47);
+test("the catalog holds 48 unique permissions across six modules", () => {
+  expect(ALL_PERMISSIONS).toHaveLength(48);
+  expect(new Set(ALL_PERMISSIONS).size).toBe(48);
 });
 
 test("Owner, C-Level, Director and HR hold every permission", () => {
   for (const role of ["OWNER", "C_LEVEL", "DIRECTOR", "HR"] as const) {
-    expect(rolePermissions(role).size).toBe(47);
+    expect(rolePermissions(role).size).toBe(48);
   }
 });
 
@@ -56,6 +58,7 @@ test("the manager template is the old template's view set plus leave decide", ()
   expect(manager.has("recruitment.applicants.downloadCv")).toBe(true);
   expect(manager.has("recruitment.postings.create")).toBe(false);
   expect(manager.has("settings.featureAccess.view")).toBe(true);
+  expect(manager.has("settings.errorLog.view")).toBe(false);
   expect(manager.has("settings.profile.view")).toBe(false);
 });
 
@@ -317,7 +320,7 @@ test("the Owner applies at once; everyone else files a proposal", async () => {
     { positionId: "p1", permissions: ALL_GRANTED },
   );
   expect(applied).toEqual({ ok: true, mode: "applied" });
-  expect(rows).toHaveLength(47);
+  expect(rows).toHaveLength(48);
   expect(proposals).toHaveLength(0);
   expect(audits.map((a) => a.action)).toEqual(["featureAccess.apply"]);
 
@@ -503,4 +506,15 @@ test("rejecting leaves the position rows untouched", async () => {
   expect(rejected).toEqual({ ok: true });
   expect(proposals[0].status).toBe("REJECTED");
   expect(rows).toHaveLength(0);
+});
+
+test("docs/permissions.md lists every catalog permission", () => {
+  const doc = readFileSync(
+    join(__dirname, "..", "docs", "permissions.md"),
+    "utf-8",
+  );
+  for (const permission of ALL_PERMISSIONS) {
+    expect(doc).toContain(`\`${permission}\``);
+  }
+  expect(doc).toContain("48 permissions in total.");
 });

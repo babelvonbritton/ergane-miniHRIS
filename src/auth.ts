@@ -2,6 +2,7 @@ import NextAuth, { type DefaultSession } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Google from "next-auth/providers/google";
 import type { Role } from "@/generated/client";
+import { logError } from "@/lib/error-log";
 import { createOwnerPrismaClient } from "@/lib/prisma";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import {
@@ -90,7 +91,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               );
             });
           } catch (error) {
-            if (!isUniqueConstraintError(error)) throw error;
+            if (!isUniqueConstraintError(error)) {
+              // Sign-in runs before any company is known, so
+              // there is nothing to scope a row to: the failure
+              // is logged to the console only.
+              await logError(null, { context: "auth.signIn", error });
+              throw error;
+            }
             dbUser = await users.findByEmail(email);
           }
         }

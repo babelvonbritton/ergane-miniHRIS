@@ -52,6 +52,7 @@ export type Permission =
   | "settings.users.setActive"
   | "settings.users.revokeInvitation"
   | "settings.audit.view"
+  | "settings.errorLog.view"
   | "settings.featureAccess.view"
   | "settings.featureAccess.propose";
 
@@ -213,6 +214,10 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDef[] = [
       {
         key: "audit",
         permissions: ["settings.audit.view"],
+      },
+      {
+        key: "errorLog",
+        permissions: ["settings.errorLog.view"],
       },
       {
         key: "featureAccess",

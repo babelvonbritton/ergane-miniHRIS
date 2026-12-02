@@ -86,6 +86,7 @@ model Company {
   auditLogs          AuditLog[]
   permissions        PositionPermission[]
   proposals          FeatureAccessProposal[]
+  errorLogs          ErrorLog[]
 }
 
 model User {
@@ -460,4 +461,27 @@ model AuditLog {
   @@index([companyId, createdAt])
   @@index([actorId])
   @@index([entity, entityId])
+}
+
+// The error log sits next to the audit log, never mixed with it:
+// unexpected errors, with a short reference code the user can
+// report. Append-only; the daily cron caps it at the newest 500
+// entries per company. The digest is the Next.js error digest
+// when the row comes from an error boundary, so a boundary report
+// of the same error finds the row already stored.
+model ErrorLog {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorId   String?
+  code      String
+  message   String
+  stack     String?
+  context   String
+  digest    String?
+  createdAt DateTime @default(now())
+
+  @@index([companyId])
+  @@index([companyId, createdAt])
+  @@index([companyId, digest])
 }

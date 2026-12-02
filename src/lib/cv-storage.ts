@@ -25,6 +25,7 @@ import {
   list,
 } from "@vercel/blob";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
+import { logError } from "./error-log";
 import { CV_MAX_BYTES } from "./recruitment-validation";
 
 export const CV_CONTENT_TYPE = "application/pdf";
@@ -102,7 +103,10 @@ class BlobCvStorage implements CvStorage {
         contentType: result.contentType,
         lastModified: result.uploadedAt,
       };
-    } catch {
+    } catch (error) {
+      // A storage failure reads as "missing" to the caller; the
+      // trace is kept in the console instead.
+      await logError(null, { context: "cv-storage.head", error });
       return null;
     }
   }
@@ -170,6 +174,7 @@ class BlobCvStorage implements CvStorage {
     } catch (error) {
       // Deleting an already-gone object is a no-op.
       if (error instanceof BlobNotFoundError) return;
+      await logError(null, { context: "cv-storage.delete", error });
       throw error;
     }
   }
@@ -210,7 +215,10 @@ export async function verifyCvUpload(
   let magic: Uint8Array;
   try {
     magic = await storage.getRange(key, 0, 4);
-  } catch {
+  } catch (error) {
+    // A storage failure reads as "wrong type" to the caller; the
+    // trace is kept in the console instead.
+    await logError(null, { context: "cv-storage.verify", error });
     return { ok: false, reason: "wrongType" };
   }
   if (
