@@ -70,6 +70,17 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The page never scrolls sideways: one wide element (a long
+   unbroken string, a wide table outside its scroller) must not
+   push the whole document past the viewport on mobile. `clip`
+   (not `hidden`) creates no scroll container, so the sticky
+   sidebar keeps sticking to the viewport, the payroll table's
+   own horizontal scroller keeps working, and the top-layer
+   popovers (nav, date picker, selects) are unaffected. */
+body {
+  overflow-x: clip;
+}
+
 button {
   touch-action: manipulation;
 }
