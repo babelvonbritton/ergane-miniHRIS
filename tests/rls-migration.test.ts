@@ -85,3 +85,30 @@ test("migration 0014 has a policy for every table", () => {
     expect(sql).toContain(`ON "${table}"`);
   }
 });
+
+test("migration 0015 replaces per-module levels with per-permission rows", () => {
+  const sql = readMigration("0015_granular_permissions");
+  expect(sql).toContain('CREATE TABLE "PositionPermission"');
+  expect(sql).toContain('INSERT INTO "PositionPermission"');
+  expect(sql).toContain('FROM "PositionFeatureAccess"');
+  // The backfill mapping is explicit: a VIEW row grants the
+  // module's read permissions and denies the rest.
+  expect(sql).toContain("('EMPLOYEES', 'VIEW', 'employees.directory.view', true)");
+  expect(sql).toContain("('EMPLOYEES', 'VIEW', 'employees.directory.create', false)");
+  expect(sql).toContain("('PAYROLL', 'MANAGE', 'payroll.runs.finalize', true)");
+  expect(sql).toContain("('RECRUITMENT', 'NONE', 'recruitment.applicants.hire', false)");
+  // Proposals filed before the move are converted with the same
+  // mapping, so approving one still means what it meant.
+  expect(sql).toContain('UPDATE "FeatureAccessProposal"');
+  expect(sql).toContain("jsonb_object_agg");
+  // The old table and its enums go away, and the new table gets
+  // the same company-scoped, app-role-only RLS as the old one.
+  expect(sql).toContain('DROP TABLE "PositionFeatureAccess"');
+  expect(sql).toContain('DROP TYPE "FeatureModule"');
+  expect(sql).toContain('DROP TYPE "FeatureLevel"');
+  expect(sql).toContain('ALTER TABLE "PositionPermission" ENABLE ROW LEVEL SECURITY');
+  expect(sql).toContain('CREATE POLICY "PositionPermission_select"');
+  expect(sql).toContain('CREATE POLICY "PositionPermission_insert"');
+  expect(sql).toContain('CREATE POLICY "PositionPermission_delete"');
+  expect(sql).not.toContain('CREATE POLICY "PositionPermission_update"');
+});

@@ -16,21 +16,6 @@ enum Role {
   EMPLOYEE
 }
 
-enum FeatureModule {
-  EMPLOYEES
-  ATTENDANCE
-  LEAVE
-  PAYROLL
-  RECRUITMENT
-  SETTINGS
-}
-
-enum FeatureLevel {
-  NONE
-  VIEW
-  MANAGE
-}
-
 enum ProposalStatus {
   PENDING
   APPROVED
@@ -99,7 +84,7 @@ model Company {
   stages             ApplicationStage[]
   applicants         Applicant[]
   auditLogs          AuditLog[]
-  featureAccess      PositionFeatureAccess[]
+  permissions        PositionPermission[]
   proposals          FeatureAccessProposal[]
 }
 
@@ -212,17 +197,17 @@ model Department {
 }
 
 model Position {
-  id            String                  @id @default(cuid())
-  companyId     String
-  company       Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  departmentId  String?
-  department    Department?             @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  name          String
-  employees     Employee[]
-  featureAccess PositionFeatureAccess[]
-  proposals     FeatureAccessProposal[]
-  createdAt     DateTime                @default(now())
-  updatedAt     DateTime                @updatedAt
+  id           String                  @id @default(cuid())
+  companyId    String
+  company      Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  departmentId String?
+  department   Department?             @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  name         String
+  employees    Employee[]
+  permissions  PositionPermission[]
+  proposals    FeatureAccessProposal[]
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -418,18 +403,21 @@ model Applicant {
   @@index([companyId])
 }
 
-model PositionFeatureAccess {
-  id         String        @id @default(cuid())
+// One row per (position, permission): it overrides the role
+// template for that permission, and no row means the template
+// decides.
+model PositionPermission {
+  id         String   @id @default(cuid())
   companyId  String
-  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   positionId String
-  position   Position      @relation(fields: [positionId], references: [id], onDelete: Cascade)
-  module     FeatureModule
-  level      FeatureLevel
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  position   Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  permission String
+  granted    Boolean
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-  @@unique([companyId, positionId, module])
+  @@unique([companyId, positionId, permission])
   @@index([companyId])
   @@index([companyId, positionId])
 }

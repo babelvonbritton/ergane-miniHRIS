@@ -2,8 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { LeaveStatus } from "@/generated/client";
 import { formatDate } from "@/lib/attendance";
-import { requireModuleAccess } from "@/lib/auth-helpers";
-import { canAdministerLeave } from "@/lib/feature-access";
+import { requirePermission } from "@/lib/auth-helpers";
 import { leaveDays } from "@/lib/leave";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
@@ -23,8 +22,8 @@ export default async function Page({
 }: {
   searchParams: Promise<{ status?: string; employeeId?: string; page?: string }>;
 }) {
-  const { userId, role, companyId, access, explicit } =
-    await requireModuleAccess("LEAVE", "VIEW");
+  const { userId, companyId, permissions } =
+    await requirePermission("leave.requests.view");
   enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const t = await getTranslations("leave");
@@ -32,14 +31,11 @@ export default async function Page({
   const client = createPrismaClient();
   const employees = new PrismaEmployeeRepository(client);
   const leave = new PrismaLeaveRepository(client);
-  const canDecide = access.LEAVE === "MANAGE";
-  // The leave-types link is an HR job, not a manager's: managers
-  // decide requests but do not administer leave.
-  const canManage = canAdministerLeave(
-    role,
-    access.LEAVE,
-    explicit.has("LEAVE"),
-  );
+  const canDecide = permissions.has("leave.requests.decide");
+  const canRequest = permissions.has("leave.requests.request");
+  // The leave-types link needs the types view: managers decide
+  // requests but do not administer leave types.
+  const canManageTypes = permissions.has("leave.types.view");
   const own = await employees.findByUserId(userId, companyId);
   const status = STATUSES.includes(params.status as LeaveStatus)
     ? (params.status as LeaveStatus)
@@ -70,7 +66,7 @@ export default async function Page({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-bold">{t("title")}</h1>
         <div className="flex flex-wrap gap-2">
-          {canManage && (
+          {canManageTypes && (
             <Link
               href="/app/leave/types"
               className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
@@ -78,12 +74,14 @@ export default async function Page({
               {t("types")}
             </Link>
           )}
-          <Link
-            href="/app/leave/new"
-            className="rounded-full bg-button-primary px-4 py-2 text-sm font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
-          >
-            {t("request")}
-          </Link>
+          {canRequest && (
+            <Link
+              href="/app/leave/new"
+              className="rounded-full bg-button-primary px-4 py-2 text-sm font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
+            >
+              {t("request")}
+            </Link>
+          )}
         </div>
       </div>
 

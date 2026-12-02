@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { parseUtcDate } from "@/lib/leave";
 import {
   computePayslip,
@@ -71,7 +71,7 @@ export async function createPayrollRun(
   prevState: RunFormState,
   formData: FormData,
 ): Promise<RunFormState> {
-  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  const { userId, companyId } = await requirePermission("payroll.runs.create");
   enterTenantContext({ userId, companyId });
   const values = readRunValues(formData);
   const errors = validateRunForm(values);
@@ -161,7 +161,7 @@ export async function createPayrollRun(
 export async function finalizePayrollRun(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  const { userId, companyId } = await requirePermission("payroll.runs.finalize");
   enterTenantContext({ userId, companyId });
   const { payroll, audit } = stores();
   const before = await payroll.findRunById(id, companyId);
@@ -227,7 +227,7 @@ export async function saveSalary(
   prevState: SalaryFormState,
   formData: FormData,
 ): Promise<SalaryFormState> {
-  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  const { userId, companyId } = await requirePermission("payroll.salaries.edit");
   enterTenantContext({ userId, companyId });
   const values = readSalaryValues(formData);
   const errors = validateSalaryForm(values);
@@ -317,7 +317,7 @@ export async function savePayrollSettings(
   prevState: SettingsFormState,
   formData: FormData,
 ): Promise<SettingsFormState> {
-  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  const { userId, companyId } = await requirePermission("payroll.settings.edit");
   enterTenantContext({ userId, companyId });
   const values = readSettingsValues(formData);
   const errors = validatePayrollSettingsForm(values);

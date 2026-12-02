@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { toDateInput } from "@/lib/attendance";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaCompanyRepository,
@@ -12,7 +12,7 @@ import { enterTenantContext } from "@/lib/tenant-context";
 import RunForm from "../RunForm";
 
 export default async function Page() {
-  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  const { userId, companyId } = await requirePermission("payroll.runs.create");
   enterTenantContext({ userId, companyId });
   const t = await getTranslations("payroll");
   const locale = await getLocale();

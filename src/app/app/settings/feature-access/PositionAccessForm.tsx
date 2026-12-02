@@ -3,54 +3,43 @@
 import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import RoleBadge from "@/components/RoleBadge";
-import Select from "@/components/Select";
-import { FEATURE_MODULES } from "@/lib/access";
-import type { ModuleAccessMap } from "@/lib/feature-access";
-import type {
-  FeatureLevel,
-  FeatureModule,
-} from "@/generated/client";
+import {
+  PERMISSION_CATALOG,
+  type Permission,
+  type PermissionModule,
+} from "@/lib/permissions";
 import type { PositionHolderRecord } from "@/lib/repositories";
 import { savePositionAccess } from "./actions";
-
-const inputClass =
-  "w-full rounded-lg border border-border bg-surface px-3 py-2 aria-invalid:border-danger";
 
 // The module names come from the nav translations, so the card
 // and the sidebar always call a module the same thing.
 const MODULE_NAV_KEYS: Record<
-  FeatureModule,
+  PermissionModule,
   "employees" | "attendance" | "leave" | "payroll" | "recruitment" | "settings"
 > = {
-  EMPLOYEES: "employees",
-  ATTENDANCE: "attendance",
-  LEAVE: "leave",
-  PAYROLL: "payroll",
-  RECRUITMENT: "recruitment",
-  SETTINGS: "settings",
+  employees: "employees",
+  attendance: "attendance",
+  leave: "leave",
+  payroll: "payroll",
+  recruitment: "recruitment",
+  settings: "settings",
 };
-
-function levelLabelKey(level: FeatureLevel): string {
-  return level === "MANAGE"
-    ? "levelManage"
-    : level === "VIEW"
-      ? "levelView"
-      : "levelNone";
-}
 
 export default function PositionAccessForm({
   positionId,
   positionName,
   holders,
-  initialLevels,
-  storedModules,
+  initialPermissions,
+  storedPermissions,
+  actorPermissions,
   editable,
 }: {
   positionId: string;
   positionName: string;
   holders: PositionHolderRecord[];
-  initialLevels: ModuleAccessMap;
-  storedModules: FeatureModule[];
+  initialPermissions: Record<Permission, boolean>;
+  storedPermissions: Permission[];
+  actorPermissions: ReadonlySet<Permission>;
   editable: boolean;
 }) {
   const t = useTranslations("featureAccess");
@@ -60,12 +49,13 @@ export default function PositionAccessForm({
     savePositionAccess.bind(null, positionId),
     { ok: false, mode: null, errors: {} },
   );
-  const [levels, setLevels] = useState(initialLevels);
-  const [prevLevels, setPrevLevels] = useState(initialLevels);
-  if (initialLevels !== prevLevels) {
-    setPrevLevels(initialLevels);
-    setLevels(initialLevels);
+  const [permissions, setPermissions] = useState(initialPermissions);
+  const [prevPermissions, setPrevPermissions] = useState(initialPermissions);
+  if (initialPermissions !== prevPermissions) {
+    setPrevPermissions(initialPermissions);
+    setPermissions(initialPermissions);
   }
+  const stored = new Set(storedPermissions);
   const headingId = `position-${positionId}`;
   return (
     <section
@@ -100,60 +90,175 @@ export default function PositionAccessForm({
       {!editable && (
         <>
           <p className="mt-4 text-sm text-muted">{t("managerReadOnly")}</p>
-          <dl className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURE_MODULES.map((module) => (
-              <div
-                key={module}
-                className="flex items-baseline justify-between gap-2 rounded-lg border border-border px-3 py-2"
-              >
-                <dt className="text-sm font-medium">{tNav(MODULE_NAV_KEYS[module])}</dt>
-                <dd className="text-sm text-muted">
-                  {t(levelLabelKey(levels[module]))}
-                  {!storedModules.includes(module) && (
-                    <span> ({t("template")})</span>
+          <div className="mt-3 flex flex-col gap-2">
+            {PERMISSION_CATALOG.map(({ module, sections }) => {
+              const granted = sections.flatMap((section) =>
+                section.permissions.filter(
+                  (permission) => permissions[permission],
+                ),
+              );
+              return (
+                <details
+                  key={module}
+                  className="group rounded-lg border border-border"
+                >
+                  <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      className="h-4 w-4 shrink-0 text-muted transition-transform duration-150 group-open:rotate-90"
+                    >
+                      <path
+                        d="M6 3l5 5-5 5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span>{tNav(MODULE_NAV_KEYS[module])}</span>
+                    <span className="font-normal text-muted">
+                      {t("grantedCount", {
+                        granted: granted.length,
+                        total: sections.reduce(
+                          (count, section) =>
+                            count + section.permissions.length,
+                          0,
+                        ),
+                      })}
+                    </span>
+                  </summary>
+                  {granted.length === 0 ? (
+                    <p className="border-t border-border px-3 py-2 text-sm text-muted">
+                      {t("noneGranted")}
+                    </p>
+                  ) : (
+                    <ul className="border-t border-border px-3 py-2">
+                      {granted.map((permission) => (
+                        <li key={permission} className="py-1 text-sm">
+                          {t(`permissions.${permission}`)}
+                          {!stored.has(permission) && (
+                            <span className="text-muted">
+                              {" "}
+                              ({t("template")})
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                </dd>
-              </div>
-            ))}
-          </dl>
+                </details>
+              );
+            })}
+          </div>
         </>
       )}
       {editable && (
         <form action={formAction} className="mt-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURE_MODULES.map((module) => (
-              <label key={module} className="flex flex-col gap-1 text-sm font-medium">
-                <span>
-                  {tNav(MODULE_NAV_KEYS[module])}
-                  {!storedModules.includes(module) && (
-                    <span className="font-normal text-muted">
-                      {" "}
-                      ({t("template")})
-                    </span>
-                  )}
-                </span>
-                <Select
-                  id={`level-${positionId}-${module}`}
-                  name={`level-${module}`}
-                  value={levels[module]}
-                  onChange={(event) =>
-                    setLevels({
-                      ...levels,
-                      [module]: event.target.value as FeatureLevel,
-                    })
-                  }
-                  className={inputClass}
+          <div className="flex flex-col gap-2">
+            {PERMISSION_CATALOG.map(({ module, sections }) => {
+              const grantedCount = sections.reduce(
+                (count, section) =>
+                  count +
+                  section.permissions.filter(
+                    (permission) => permissions[permission],
+                  ).length,
+                0,
+              );
+              const totalCount = sections.reduce(
+                (count, section) => count + section.permissions.length,
+                0,
+              );
+              return (
+                <details
+                  key={module}
+                  className="group rounded-lg border border-border"
                 >
-                  {(["NONE", "VIEW", "MANAGE"] as FeatureLevel[]).map(
-                    (level) => (
-                      <option key={level} value={level}>
-                        {t(levelLabelKey(level))}
-                      </option>
-                    ),
-                  )}
-                </Select>
-              </label>
-            ))}
+                  <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      className="h-4 w-4 shrink-0 text-muted transition-transform duration-150 group-open:rotate-90"
+                    >
+                      <path
+                        d="M6 3l5 5-5 5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span>{tNav(MODULE_NAV_KEYS[module])}</span>
+                    <span className="font-normal text-muted">
+                      {t("grantedCount", {
+                        granted: grantedCount,
+                        total: totalCount,
+                      })}
+                    </span>
+                  </summary>
+                  <div className="border-t border-border px-3 py-2">
+                    {sections.map((section) => (
+                      <div key={section.key} className="py-2">
+                        <p className="text-sm font-medium">
+                          {t(`sections.${module}.${section.key}`)}
+                        </p>
+                        <ul className="mt-1">
+                          {section.permissions.map((permission) => {
+                            const held = actorPermissions.has(permission);
+                            const checked = permissions[permission];
+                            return (
+                              <li key={permission}>
+                                <label
+                                  className={`flex items-center gap-2 py-1 text-sm ${
+                                    held ? "" : "text-muted"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    name={`perm-${permission}`}
+                                    value="true"
+                                    checked={checked}
+                                    disabled={!held}
+                                    onChange={(event) =>
+                                      setPermissions({
+                                        ...permissions,
+                                        [permission]: event.target.checked,
+                                      })
+                                    }
+                                    className="h-4 w-4 shrink-0 accent-ergane-navy disabled:opacity-50"
+                                  />
+                                  {/* An unchecked box submits nothing,
+                                  so this carries the false; a box the
+                                  granter cannot touch is disabled and
+                                  never submits, so this carries its
+                                  stored value instead. */}
+                                  <input
+                                    type="hidden"
+                                    name={`perm-${permission}`}
+                                    value={held ? "false" : String(checked)}
+                                  />
+                                  <span>
+                                    {t(`permissions.${permission}`)}
+                                    {!stored.has(permission) && (
+                                      <span className="text-muted">
+                                        {" "}
+                                        ({t("template")})
+                                      </span>
+                                    )}
+                                  </span>
+                                </label>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
           </div>
           <button
             type="submit"

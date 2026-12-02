@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { EmploymentStatus, Role } from "@/generated/client";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { createEmployeeRecord } from "@/lib/employee-creation";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -94,7 +94,7 @@ export async function createEmployee(
   prevState: EmployeeFormState,
   formData: FormData,
 ): Promise<EmployeeFormState> {
-  const { userId, role, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, role, companyId } = await requirePermission("employees.directory.create");
   enterTenantContext({ userId, companyId });
   const values = readEmployeeValues(formData);
   const errors = validateEmployeeForm(values);
@@ -132,7 +132,7 @@ export async function updateEmployee(
   prevState: EmployeeFormState,
   formData: FormData,
 ): Promise<EmployeeFormState> {
-  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requirePermission("employees.directory.edit");
   enterTenantContext({ userId, companyId });
   const values = readEmployeeValues(formData);
   const errors = validateEmployeeForm(values);
@@ -196,7 +196,7 @@ export async function setEmployeeStatus(
   prevState: StatusFormState,
   formData: FormData,
 ): Promise<StatusFormState> {
-  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requirePermission("employees.directory.setStatus");
   enterTenantContext({ userId, companyId });
   const status = text(formData, "status") as EmploymentStatus;
   if (!EMPLOYMENT_STATUSES.includes(status)) {
@@ -231,7 +231,7 @@ export async function createDepartment(
   prevState: OrgFormState,
   formData: FormData,
 ): Promise<OrgFormState> {
-  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requirePermission("employees.organization.manage");
   enterTenantContext({ userId, companyId });
   const values = { name: text(formData, "name"), departmentId: "" };
   const errors = validateDepartmentForm(values);
@@ -258,7 +258,7 @@ export async function renameDepartment(
   prevState: OrgFormState,
   formData: FormData,
 ): Promise<OrgFormState> {
-  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requirePermission("employees.organization.manage");
   enterTenantContext({ userId, companyId });
   const values = { name: text(formData, "name"), departmentId: "" };
   const errors = validateDepartmentForm(values);
@@ -287,7 +287,7 @@ export async function renameDepartment(
 }
 
 export async function deleteDepartment(id: string): Promise<OrgFormState> {
-  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requirePermission("employees.organization.manage");
   enterTenantContext({ userId, companyId });
   const { departments, audit } = stores();
   const { items: rows } = await departments.listByCompany(companyId);
@@ -334,7 +334,7 @@ export async function createPosition(
   prevState: OrgFormState,
   formData: FormData,
 ): Promise<OrgFormState> {
-  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requirePermission("employees.organization.manage");
   enterTenantContext({ userId, companyId });
   const values = {
     name: text(formData, "name"),
@@ -375,7 +375,7 @@ export async function renamePosition(
   prevState: OrgFormState,
   formData: FormData,
 ): Promise<OrgFormState> {
-  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requirePermission("employees.organization.manage");
   enterTenantContext({ userId, companyId });
   const values = {
     name: text(formData, "name"),
@@ -419,7 +419,7 @@ export async function renamePosition(
 }
 
 export async function deletePosition(id: string): Promise<OrgFormState> {
-  const { userId, companyId } = await requireModuleAccess("EMPLOYEES", "MANAGE");
+  const { userId, companyId } = await requirePermission("employees.organization.manage");
   enterTenantContext({ userId, companyId });
   const { positions, audit } = stores();
   const { items: rows } = await positions.listByCompany(companyId);

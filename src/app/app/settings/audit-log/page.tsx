@@ -1,5 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { formatDateTime } from "@/lib/attendance";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
@@ -23,7 +23,7 @@ export default async function SettingsAuditLogPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const { userId, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  const { userId, companyId } = await requirePermission("settings.audit.view");
   enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const t = await getTranslations("settings");

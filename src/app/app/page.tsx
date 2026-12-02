@@ -49,12 +49,12 @@ export default async function DashboardPage() {
   enterTenantContext({ userId: context.userId, companyId: context.companyId });
   const companyId = context.companyId;
   const companyName = context.companyName;
-  const { access, explicit } = await loadEffectiveAccess(
+  const { permissions, explicit } = await loadEffectiveAccess(
     context.userId,
     context.role,
     companyId,
   );
-  const sections = dashboardSections(context.role, access, explicit);
+  const sections = dashboardSections(context.role, permissions, explicit);
   await connection();
   const now = new Date();
   const month = monthLabel(now, locale);

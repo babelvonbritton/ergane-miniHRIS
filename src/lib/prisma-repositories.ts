@@ -1,8 +1,6 @@
 import { Prisma } from "@/generated/client";
 import type {
   EmploymentStatus,
-  FeatureLevel,
-  FeatureModule,
   LeaveStatus,
   PayrollStatus,
   PostingStatus,
@@ -68,8 +66,8 @@ import type {
   PayrollRunRecord,
   PayrollStore,
   PayslipRecord,
-  PositionAccessRow,
-  PositionFeatureAccessStore,
+  PositionPermissionRow,
+  PositionPermissionStore,
   PositionHolderRecord,
   PositionRecord,
   PositionStore,
@@ -84,8 +82,11 @@ import {
   ProposalNotPendingError,
   RecordNotFoundError,
 } from "./repositories";
-import { FEATURE_MODULES } from "./access";
-import { parseLevelMap } from "./feature-access";
+import {
+  ALL_PERMISSIONS,
+  parsePermissionMap,
+  type Permission,
+} from "./permissions";
 import {
   clampPage,
   PAGE_SIZE,
@@ -2340,7 +2341,7 @@ function toProposalRecord(row: ProposalRow): ProposalRecord {
     proposerName: row.proposer.name,
     proposerEmail: row.proposer.email,
     proposerRole: row.proposerRole,
-    levels: parseLevelMap(row.levels, row.proposerRole),
+    permissions: parsePermissionMap(row.levels, row.proposerRole),
     status: row.status,
     decidedById: row.decidedById,
     decidedAt: row.decidedAt,
@@ -2348,39 +2349,43 @@ function toProposalRecord(row: ProposalRow): ProposalRecord {
   };
 }
 
-export class PrismaPositionFeatureAccessRepository
-  implements PositionFeatureAccessStore
+export class PrismaPositionPermissionRepository
+  implements PositionPermissionStore
 {
   constructor(private readonly client: DbClient) {}
 
   async listByPosition(
     positionId: string,
     companyId: string,
-  ): Promise<PositionAccessRow[]> {
-    return this.client.positionFeatureAccess.findMany({
+  ): Promise<PositionPermissionRow[]> {
+    const rows = await this.client.positionPermission.findMany({
       where: { companyId, positionId },
-      select: { module: true, level: true },
-      orderBy: { module: "asc" },
+      select: { permission: true, granted: true },
+      orderBy: { permission: "asc" },
     });
+    return rows.map((row) => ({
+      permission: row.permission as Permission,
+      granted: row.granted,
+    }));
   }
 
   // The caller wraps this in the transaction that also marks
   // the proposal decided and writes the audit rows; the
   // repository never opens a transaction of its own.
-  async upsertLevels(
+  async upsertPermissions(
     companyId: string,
     positionId: string,
-    levels: Record<FeatureModule, FeatureLevel>,
+    permissions: Record<Permission, boolean>,
   ): Promise<void> {
-    await this.client.positionFeatureAccess.deleteMany({
+    await this.client.positionPermission.deleteMany({
       where: { companyId, positionId },
     });
-    await this.client.positionFeatureAccess.createMany({
-      data: FEATURE_MODULES.map((module) => ({
+    await this.client.positionPermission.createMany({
+      data: ALL_PERMISSIONS.map((permission) => ({
         companyId,
         positionId,
-        module,
-        level: levels[module],
+        permission,
+        granted: permissions[permission],
       })),
     });
   }
@@ -2396,7 +2401,7 @@ export class PrismaFeatureAccessProposalRepository
     positionId: string;
     proposerId: string;
     proposerRole: Role;
-    levels: Record<FeatureModule, FeatureLevel>;
+    permissions: Record<Permission, boolean>;
   }): Promise<ProposalRecord> {
     const row = await this.client.featureAccessProposal.create({
       data: {
@@ -2404,7 +2409,7 @@ export class PrismaFeatureAccessProposalRepository
         positionId: input.positionId,
         proposerId: input.proposerId,
         proposerRole: input.proposerRole,
-        levels: input.levels,
+        levels: input.permissions,
       },
       select: proposalSelect,
     });

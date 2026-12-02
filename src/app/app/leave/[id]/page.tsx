@@ -2,8 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { formatDate } from "@/lib/attendance";
-import { requireModuleAccess } from "@/lib/auth-helpers";
-import { canAdministerLeave } from "@/lib/feature-access";
+import { requirePermission } from "@/lib/auth-helpers";
 import { leaveDays } from "@/lib/leave";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -23,8 +22,8 @@ export default async function Page({
 }) {
   const t = await getTranslations("leave");
   const locale = await getLocale();
-  const { userId, role, companyId, access, explicit } =
-    await requireModuleAccess("LEAVE", "VIEW");
+  const { userId, companyId, permissions } =
+    await requirePermission("leave.requests.view");
   enterTenantContext({ userId, companyId });
   const { id } = await params;
   const client = createPrismaClient();
@@ -38,14 +37,12 @@ export default async function Page({
     "UTC";
   const own = await employees.findByUserId(userId, companyId);
   const isRequester = own?.id === record.employeeId;
-  const canDecide = access.LEAVE === "MANAGE";
-  // Cancelling someone else's request is administering leave, an
-  // HR job; managers decide requests but do not administer them.
-  const canManage = canAdministerLeave(
-    role,
-    access.LEAVE,
-    explicit.has("LEAVE"),
-  );
+  const canDecide = permissions.has("leave.requests.decide");
+  // Cancelling someone else's request needs its own
+  // permission; a requester cancels their own with cancelOwn.
+  const canCancel =
+    (isRequester && permissions.has("leave.requests.cancelOwn")) ||
+    permissions.has("leave.requests.cancelOthers");
   if (!canDecide && !isRequester) redirect("/app/leave");
   const days = leaveDays(record.startDate, record.endDate);
   const dateFormat = new Intl.DateTimeFormat(locale, {
@@ -153,7 +150,7 @@ export default async function Page({
         <LeaveDecisionButtons
           id={record.id}
           canDecide={canDecide}
-          canCancel={isRequester || canManage}
+          canCancel={canCancel}
         />
       )}
     </div>

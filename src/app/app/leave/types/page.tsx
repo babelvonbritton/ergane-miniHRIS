@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { requireLeaveAdmin } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaLeaveTypeRepository } from "@/lib/prisma-repositories";
@@ -14,7 +14,7 @@ export default async function Page({
   searchParams: Promise<{ page?: string }>;
 }) {
   const t = await getTranslations("leave");
-  const { userId, companyId } = await requireLeaveAdmin();
+  const { userId, companyId } = await requirePermission("leave.types.view");
   enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const client = createPrismaClient();

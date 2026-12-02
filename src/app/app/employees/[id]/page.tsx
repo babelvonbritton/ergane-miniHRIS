@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaEmployeeRepository } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
@@ -14,7 +14,9 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { userId, role, companyId, access } = await requireModuleAccess("EMPLOYEES", "VIEW");
+  const { userId, role, companyId, permissions } = await requirePermission(
+    "employees.directory.view",
+  );
   enterTenantContext({ userId, companyId });
   const t = await getTranslations("employees");
   const locale = await getLocale();
@@ -30,7 +32,8 @@ export default async function Page({
     const own = await employees.findByUserId(userId, companyId);
     if (!own || own.id !== record.id) redirect("/app");
   }
-  const canManage = access.EMPLOYEES === "MANAGE";
+  const canEdit = permissions.has("employees.directory.edit");
+  const canSetStatus = permissions.has("employees.directory.setStatus");
   const statusLabel = t(
     `status.${record.status === "ACTIVE" ? "active" : record.status === "ON_LEAVE" ? "onLeave" : "resigned"}`,
   );
@@ -62,7 +65,7 @@ export default async function Page({
           <h1 className="text-2xl font-bold">{record.fullName}</h1>
           <StatusPill status={record.status} label={statusLabel} />
         </div>
-        {canManage && (
+        {canEdit && (
           <Link
             href={`/app/employees/${record.id}/edit`}
             className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
@@ -82,7 +85,7 @@ export default async function Page({
           </div>
         ))}
       </dl>
-      {canManage && (
+      {canSetStatus && (
         <StatusForm employeeId={record.id} currentStatus={record.status} />
       )}
     </div>

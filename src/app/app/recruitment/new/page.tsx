@@ -1,11 +1,11 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { enterTenantContext } from "@/lib/tenant-context";
 import PostingForm from "../PostingForm";
 
 export default async function Page() {
-  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  const { userId, companyId } = await requirePermission("recruitment.postings.create");
   enterTenantContext({ userId, companyId });
   const t = await getTranslations("recruitment");
   return (

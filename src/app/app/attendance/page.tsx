@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { dayRange, formatDate, formatTime } from "@/lib/attendance";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -20,7 +20,7 @@ export default async function Page({
 }) {
   const t = await getTranslations("attendance");
   const locale = await getLocale();
-  const { userId, companyId, access } = await requireModuleAccess("ATTENDANCE", "VIEW");
+  const { userId, companyId, permissions } = await requirePermission("attendance.self.view");
   enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const client = createPrismaClient();
@@ -31,7 +31,7 @@ export default async function Page({
     "UTC";
   const { start, end } = dayRange(new Date());
   const own = await employees.findByUserId(userId, companyId);
-  const manage = access.ATTENDANCE === "MANAGE";
+  const manage = permissions.has("attendance.roster.view");
   const page = parsePage(params.page);
   const open = own
     ? await attendance.findOpen(companyId, own.id, start, end)

@@ -1,6 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { formatIDR } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
@@ -16,7 +16,7 @@ export default async function Page({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  const { userId, companyId } = await requirePermission("payroll.salaries.view");
   enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const t = await getTranslations("payroll");

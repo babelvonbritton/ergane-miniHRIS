@@ -1,34 +1,4 @@
-import type {
-  FeatureLevel,
-  FeatureModule,
-  Role,
-} from "@/generated/client";
-
-export type { FeatureLevel, FeatureModule } from "@/generated/client";
-
-// The six areas whose access a position may be granted, and the
-// three levels each one may sit at. The string literals are written
-// out instead of importing the generated enum objects: this module
-// is imported by unit tests, and the generated client cannot be
-// imported at runtime there.
-export const FEATURE_MODULES: readonly FeatureModule[] = [
-  "EMPLOYEES",
-  "ATTENDANCE",
-  "LEAVE",
-  "PAYROLL",
-  "RECRUITMENT",
-  "SETTINGS",
-];
-
-export const FEATURE_LEVELS: readonly FeatureLevel[] = [
-  "NONE",
-  "VIEW",
-  "MANAGE",
-];
-
-export function levelRank(level: FeatureLevel): number {
-  return level === "MANAGE" ? 2 : level === "VIEW" ? 1 : 0;
-}
+import type { Role } from "@/generated/client";
 
 // The hierarchy, highest first. The Owner sits above C-Level: a
 // C-Level seat (CTO, COO, CFO) is a position, not a rung above
@@ -52,30 +22,6 @@ export function isOwner(role: Role): boolean {
 
 export function isCLevel(role: Role): boolean {
   return role === "C_LEVEL";
-}
-
-// The role template: what a role may do in each module before any
-// position row says otherwise. This matches the role gates the app
-// has always enforced, so a company with no position rows behaves
-// exactly as it did before per-position access existed.
-export function roleModuleLevel(
-  role: Role,
-  module: FeatureModule,
-): FeatureLevel {
-  switch (module) {
-    case "EMPLOYEES":
-      return role === "EMPLOYEE" || role === "MANAGER" ? "VIEW" : "MANAGE";
-    case "ATTENDANCE":
-      return role === "EMPLOYEE" || role === "MANAGER" ? "VIEW" : "MANAGE";
-    case "LEAVE":
-      return role === "EMPLOYEE" ? "VIEW" : "MANAGE";
-    case "PAYROLL":
-      return role === "EMPLOYEE" || role === "MANAGER" ? "VIEW" : "MANAGE";
-    case "RECRUITMENT":
-      return role === "EMPLOYEE" ? "NONE" : role === "MANAGER" ? "VIEW" : "MANAGE";
-    case "SETTINGS":
-      return role === "EMPLOYEE" || role === "MANAGER" ? "NONE" : "MANAGE";
-  }
 }
 
 // Who may assign which roles, on the employee creation form and

@@ -42,16 +42,26 @@ test("a create without data.companyId is refused", () => {
 
 test("a createMany needs every row to carry a companyId", () => {
   expect(
-    guardQuery("PositionFeatureAccess", "createMany", {
+    guardQuery("PositionPermission", "createMany", {
       data: [
-        { companyId: "c1", module: "LEAVE", level: "VIEW" },
-        { module: "LEAVE", level: "VIEW" },
+        {
+          companyId: "c1",
+          permission: "leave.requests.view",
+          granted: true,
+        },
+        { permission: "leave.requests.view", granted: true },
       ],
     }).allowed,
   ).toBe(false);
   expect(
-    guardQuery("PositionFeatureAccess", "createMany", {
-      data: [{ companyId: "c1", module: "LEAVE", level: "VIEW" }],
+    guardQuery("PositionPermission", "createMany", {
+      data: [
+        {
+          companyId: "c1",
+          permission: "leave.requests.view",
+          granted: true,
+        },
+      ],
     }).allowed,
   ).toBe(true);
 });

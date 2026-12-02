@@ -1,6 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { buildPaycheckDocument, paycheckLabels } from "@/lib/paycheck";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
@@ -20,7 +20,10 @@ export default async function Page({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const { userId, role, companyId, access } = await requireModuleAccess("PAYROLL", "VIEW");
+  const { userId, role, companyId, permissions } = await requirePermission(
+    "payroll.runs.view",
+    "payroll.payslips.view",
+  );
   enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const t = await getTranslations("payroll");
@@ -29,7 +32,9 @@ export default async function Page({
   const companies = new PrismaCompanyRepository(client);
   const employees = new PrismaEmployeeRepository(client);
   const payroll = new PrismaPayrollRepository(client);
-  const canManage = access.PAYROLL === "MANAGE";
+  const canViewSalaries = permissions.has("payroll.salaries.view");
+  const canViewPayrollSettings = permissions.has("payroll.settings.view");
+  const canCreateRun = permissions.has("payroll.runs.create");
   const isEmployee = role === "EMPLOYEE";
   const page = parsePage(params.page);
 
@@ -83,9 +88,10 @@ export default async function Page({
                     />
                   </div>
                 </Link>
-                {slip.runStatus === "FINALIZED" && (
-                  <div className="shrink-0 pr-4">
-                    <PaycheckPreview
+                {slip.runStatus === "FINALIZED" &&
+                  permissions.has("payroll.paychecks.view") && (
+                    <div className="shrink-0 pr-4">
+                      <PaycheckPreview
                       document={buildPaycheckDocument({
                         companyName,
                         employeeName: own.fullName,
@@ -122,26 +128,32 @@ export default async function Page({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-bold">{t("runs")}</h1>
-        {canManage && (
+        {(canViewSalaries || canViewPayrollSettings || canCreateRun) && (
           <div className="flex flex-wrap gap-2">
-            <Link
-              href="/app/payroll/salaries"
-              className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
-            >
-              {t("salaries")}
-            </Link>
-            <Link
-              href="/app/payroll/settings"
-              className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
-            >
-              {t("settings")}
-            </Link>
-            <Link
-              href="/app/payroll/new"
-              className="rounded-full bg-button-primary px-4 py-2 text-sm font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
-            >
-              {t("newRun")}
-            </Link>
+            {canViewSalaries && (
+              <Link
+                href="/app/payroll/salaries"
+                className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+              >
+                {t("salaries")}
+              </Link>
+            )}
+            {canViewPayrollSettings && (
+              <Link
+                href="/app/payroll/settings"
+                className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+              >
+                {t("settings")}
+              </Link>
+            )}
+            {canCreateRun && (
+              <Link
+                href="/app/payroll/new"
+                className="rounded-full bg-button-primary px-4 py-2 text-sm font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
+              >
+                {t("newRun")}
+              </Link>
+            )}
           </div>
         )}
       </div>

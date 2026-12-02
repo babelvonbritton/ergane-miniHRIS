@@ -5,79 +5,8 @@ import {
   canChangeUserRole,
   isCLevel,
   isOwner,
-  levelRank,
-  roleModuleLevel,
   roleRank,
 } from "../src/lib/access";
-
-test("the role template matches the gates the app has always enforced", () => {
-  const template = {
-    OWNER: {
-      EMPLOYEES: "MANAGE",
-      ATTENDANCE: "MANAGE",
-      LEAVE: "MANAGE",
-      PAYROLL: "MANAGE",
-      RECRUITMENT: "MANAGE",
-      SETTINGS: "MANAGE",
-    },
-    C_LEVEL: {
-      EMPLOYEES: "MANAGE",
-      ATTENDANCE: "MANAGE",
-      LEAVE: "MANAGE",
-      PAYROLL: "MANAGE",
-      RECRUITMENT: "MANAGE",
-      SETTINGS: "MANAGE",
-    },
-    DIRECTOR: {
-      EMPLOYEES: "MANAGE",
-      ATTENDANCE: "MANAGE",
-      LEAVE: "MANAGE",
-      PAYROLL: "MANAGE",
-      RECRUITMENT: "MANAGE",
-      SETTINGS: "MANAGE",
-    },
-    HR: {
-      EMPLOYEES: "MANAGE",
-      ATTENDANCE: "MANAGE",
-      LEAVE: "MANAGE",
-      PAYROLL: "MANAGE",
-      RECRUITMENT: "MANAGE",
-      SETTINGS: "MANAGE",
-    },
-    MANAGER: {
-      EMPLOYEES: "VIEW",
-      ATTENDANCE: "VIEW",
-      LEAVE: "MANAGE",
-      PAYROLL: "VIEW",
-      RECRUITMENT: "VIEW",
-      SETTINGS: "NONE",
-    },
-    EMPLOYEE: {
-      EMPLOYEES: "VIEW",
-      ATTENDANCE: "VIEW",
-      LEAVE: "VIEW",
-      PAYROLL: "VIEW",
-      RECRUITMENT: "NONE",
-      SETTINGS: "NONE",
-    },
-  } as const;
-  for (const [role, modules] of Object.entries(template)) {
-    for (const [module, level] of Object.entries(modules)) {
-      expect(
-        roleModuleLevel(
-          role as keyof typeof template,
-          module as keyof (typeof template)["OWNER"],
-        ),
-      ).toBe(level);
-    }
-  }
-});
-
-test("levels rank none below view below manage", () => {
-  expect(levelRank("NONE")).toBe(0);
-  expect(levelRank("VIEW")).toBe(1);
-  expect(levelRank("MANAGE")).toBe(2);
-});
 
 test("the hierarchy ranks Owner above C-Level", () => {
   expect(roleRank("OWNER")).toBeGreaterThan(roleRank("C_LEVEL"));

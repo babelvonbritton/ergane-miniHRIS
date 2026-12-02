@@ -1,21 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { FeatureLevel, FeatureModule } from "@/generated/client";
-import { FEATURE_LEVELS, FEATURE_MODULES } from "@/lib/access";
 import { requireCompany } from "@/lib/auth-helpers";
 import { loadEffectiveAccess } from "@/lib/effective-access";
 import {
   decideProposal,
   proposeFeatureAccess,
 } from "@/lib/feature-access-management";
+import {
+  ALL_PERMISSIONS,
+  type Permission,
+} from "@/lib/permissions";
 import { createPrismaClient } from "@/lib/prisma";
 import type { DbClient } from "@/lib/repositories";
 import {
   PrismaAuditLogRepository,
   PrismaEmployeeRepository,
   PrismaFeatureAccessProposalRepository,
-  PrismaPositionFeatureAccessRepository,
+  PrismaPositionPermissionRepository,
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
@@ -26,7 +28,7 @@ function stores() {
     client,
     positions: new PrismaPositionRepository(client),
     employees: new PrismaEmployeeRepository(client),
-    access: new PrismaPositionFeatureAccessRepository(client),
+    access: new PrismaPositionPermissionRepository(client),
     proposals: new PrismaFeatureAccessProposalRepository(client),
     audit: new PrismaAuditLogRepository(client),
   };
@@ -38,7 +40,7 @@ function txStores(tx: DbClient) {
   return {
     positions: new PrismaPositionRepository(tx),
     employees: new PrismaEmployeeRepository(tx),
-    access: new PrismaPositionFeatureAccessRepository(tx),
+    access: new PrismaPositionPermissionRepository(tx),
     proposals: new PrismaFeatureAccessProposalRepository(tx),
     audit: new PrismaAuditLogRepository(tx),
   };
@@ -55,10 +57,10 @@ export type PositionAccessFormState = {
   errors: Partial<Record<"form", string>>;
 };
 
-// Saving a position's levels: the Owner applies them at once,
-// everyone else files a proposal for a higher-level user to
-// approve. The cap is checked again here, so a tampered request
-// cannot grant above the saver's own access.
+// Saving a position's permissions: the Owner applies them at
+// once, everyone else files a proposal for a higher-level user
+// to approve. The cap is checked again here, so a tampered
+// request cannot grant above the saver's own permissions.
 export async function savePositionAccess(
   positionId: string,
   prevState: PositionAccessFormState,
@@ -66,28 +68,33 @@ export async function savePositionAccess(
 ): Promise<PositionAccessFormState> {
   const { userId, role, companyId } = await requireCompany();
   enterTenantContext({ userId, companyId });
-  if (role === "EMPLOYEE") {
-    return { ok: false, mode: null, errors: { form: "notAllowed" } };
-  }
-  const levels = {} as Record<FeatureModule, FeatureLevel>;
-  for (const mod of FEATURE_MODULES) {
-    const value = text(formData, `level-${mod}`);
-    if (!(FEATURE_LEVELS as readonly string[]).includes(value)) {
-      return { ok: false, mode: null, errors: { form: "invalid" } };
-    }
-    levels[mod] = value as FeatureLevel;
-  }
-  const { access: actorAccess } = await loadEffectiveAccess(
+  const { permissions: actorPermissions } = await loadEffectiveAccess(
     userId,
     role,
     companyId,
   );
+  if (!actorPermissions.has("settings.featureAccess.propose")) {
+    return { ok: false, mode: null, errors: { form: "notAllowed" } };
+  }
+  const permissions = {} as Record<Permission, boolean>;
+  for (const permission of ALL_PERMISSIONS) {
+    const value = text(formData, `perm-${permission}`);
+    if (value !== "true" && value !== "false") {
+      return { ok: false, mode: null, errors: { form: "invalid" } };
+    }
+    permissions[permission] = value === "true";
+  }
   const { client } = stores();
   const result = await client.$transaction(async (tx) =>
     proposeFeatureAccess(
       txStores(tx),
-      { companyId, actorId: userId, actorRole: role, actorAccess },
-      { positionId, levels },
+      {
+        companyId,
+        actorId: userId,
+        actorRole: role,
+        actorPermissions,
+      },
+      { positionId, permissions },
     ),
   );
   if (!result.ok) {
@@ -103,17 +110,23 @@ export async function decideProposalAction(
 ): Promise<{ ok: boolean; error?: string }> {
   const { userId, role, companyId } = await requireCompany();
   enterTenantContext({ userId, companyId });
-  if (role === "EMPLOYEE") return { ok: false, error: "notAllowed" };
-  const { access: actorAccess } = await loadEffectiveAccess(
+  const { permissions: actorPermissions } = await loadEffectiveAccess(
     userId,
     role,
     companyId,
   );
+  if (!actorPermissions.has("settings.featureAccess.view"))
+    return { ok: false, error: "notAllowed" };
   const { client } = stores();
   const result = await client.$transaction(async (tx) =>
     decideProposal(
       txStores(tx),
-      { companyId, actorId: userId, actorRole: role, actorAccess },
+      {
+        companyId,
+        actorId: userId,
+        actorRole: role,
+        actorPermissions,
+      },
       { proposalId, decision },
     ),
   );

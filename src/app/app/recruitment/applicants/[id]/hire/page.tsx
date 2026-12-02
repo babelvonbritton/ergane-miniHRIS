@@ -2,7 +2,7 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { assignableRoles } from "@/lib/access";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaApplicantRepository,
@@ -19,7 +19,7 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { userId, role, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  const { userId, role, companyId } = await requirePermission("recruitment.applicants.hire");
   enterTenantContext({ userId, companyId });
   const t = await getTranslations("recruitment");
   const client = createPrismaClient();

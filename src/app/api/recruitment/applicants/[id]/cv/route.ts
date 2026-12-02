@@ -28,12 +28,15 @@ export async function GET(
   const applicant = await new PrismaApplicantRepository(
     createPrismaClient(),
   ).findById(id, companyId);
-  const { access } = await loadEffectiveAccess(
+  const { permissions } = await loadEffectiveAccess(
     context.userId,
     context.role,
     companyId,
   );
-  const decision = authorizeCvDownload(access.RECRUITMENT, applicant);
+  const decision = authorizeCvDownload(
+    permissions.has("recruitment.applicants.downloadCv"),
+    applicant,
+  );
   if (!decision.ok) {
     const status =
       decision.error === "forbidden"

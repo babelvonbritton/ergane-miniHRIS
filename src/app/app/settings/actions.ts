@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import {
   isShortMapsLink,
   parseMapsLink,
@@ -99,7 +99,7 @@ export async function saveCompanyProfile(
   prevState: SettingsProfileFormState,
   formData: FormData,
 ): Promise<SettingsProfileFormState> {
-  const { userId, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  const { userId, companyId } = await requirePermission("settings.profile.edit");
   enterTenantContext({ userId, companyId });
   const values = readProfileValues(formData);
   const errors = validateSettingsProfileForm(values);
@@ -178,7 +178,7 @@ export async function grantEmployeeAccess(
   prevState: GrantAccessFormState,
   formData: FormData,
 ): Promise<GrantAccessFormState> {
-  const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  const { userId, role, companyId } = await requirePermission("settings.users.grant");
   enterTenantContext({ userId, companyId });
   const values = {
     employeeId: text(formData, "employeeId"),
@@ -231,7 +231,7 @@ export async function changeUserRoleAction(
   prevState: { ok: boolean; errors: Partial<Record<"role" | "form", string>> },
   formData: FormData,
 ): Promise<{ ok: boolean; errors: Partial<Record<"role" | "form", string>> }> {
-  const { userId: actorId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  const { userId: actorId, role, companyId } = await requirePermission("settings.users.changeRole");
   enterTenantContext({ userId: actorId, companyId });
   const target = text(formData, "role");
   const roles: Role[] = [
@@ -262,7 +262,7 @@ export async function setUserActiveAction(
   userId: string,
   active: boolean,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId: actorId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  const { userId: actorId, role, companyId } = await requirePermission("settings.users.setActive");
   enterTenantContext({ userId: actorId, companyId });
   const { users, memberships, audit } = stores();
   const result = await setUserActive(
@@ -278,7 +278,7 @@ export async function setUserActiveAction(
 export async function revokeInvitationAction(
   invitationId: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  const { userId, role, companyId } = await requirePermission("settings.users.revokeInvitation");
   enterTenantContext({ userId, companyId });
   const { invitations, audit } = stores();
   const result = await revokeInvitation(

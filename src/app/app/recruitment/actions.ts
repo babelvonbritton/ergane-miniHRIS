@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { PostingStatus, Role } from "@/generated/client";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaApplicantRepository,
@@ -113,7 +113,7 @@ export async function createPosting(
   prevState: PostingFormState,
   formData: FormData,
 ): Promise<PostingFormState> {
-  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  const { userId, companyId } = await requirePermission("recruitment.postings.create");
   enterTenantContext({ userId, companyId });
   const values = readPostingValues(formData);
   const errors = validatePostingForm(values);
@@ -141,7 +141,7 @@ export async function updatePosting(
   prevState: PostingFormState,
   formData: FormData,
 ): Promise<PostingFormState> {
-  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  const { userId, companyId } = await requirePermission("recruitment.postings.edit");
   enterTenantContext({ userId, companyId });
   const values = readPostingValues(formData);
   const errors = validatePostingForm(values);
@@ -176,7 +176,7 @@ export async function moveApplicant(
   applicantId: string,
   stageId: string,
 ): Promise<MoveResult> {
-  const { userId, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  const { userId, companyId } = await requirePermission("recruitment.applicants.move");
   enterTenantContext({ userId, companyId });
   const { stages, applicants, audit } = stores();
   const stage = await stages.findById(stageId, companyId);
@@ -222,7 +222,7 @@ export async function hireApplicantAction(
   prevState: HireFormState,
   formData: FormData,
 ): Promise<HireFormState> {
-  const { userId, role, companyId } = await requireModuleAccess("RECRUITMENT", "MANAGE");
+  const { userId, role, companyId } = await requirePermission("recruitment.applicants.hire");
   enterTenantContext({ userId, companyId });
   const values = readHireValues(formData);
   const errors = validateHireForm(values);

@@ -1,8 +1,6 @@
 import type {
   CheckInMethod,
   EmploymentStatus,
-  FeatureLevel,
-  FeatureModule,
   LeaveStatus,
   PayrollStatus,
   PostingStatus,
@@ -11,11 +9,14 @@ import type {
   ProposalStatus,
   Role,
 } from "@/generated/client";
-import type { PositionAccessRow } from "./feature-access";
+import type {
+  Permission,
+  PositionPermissionRow,
+} from "./permissions";
 import type { PageResult, PaginationOptions } from "./pagination";
 import type { PayrollSettings, PayslipBreakdown } from "./payroll";
 
-export type { PositionAccessRow } from "./feature-access";
+export type { Permission, PositionPermissionRow } from "./permissions";
 
 // A Prisma client or a transaction client: repositories take
 // either, so a service can run inside the caller's transaction
@@ -891,23 +892,24 @@ export type ProposalRecord = {
   proposerName: string | null;
   proposerEmail: string;
   proposerRole: Role;
-  levels: Record<FeatureModule, FeatureLevel>;
+  permissions: Record<Permission, boolean>;
   status: ProposalStatus;
   decidedById: string | null;
   decidedAt: Date | null;
   createdAt: Date;
 };
 
-export interface PositionFeatureAccessStore {
+export interface PositionPermissionStore {
   listByPosition(
     positionId: string,
     companyId: string,
-  ): Promise<PositionAccessRow[]>;
-  // Replaces all six rows for the position with the given map.
-  upsertLevels(
+  ): Promise<PositionPermissionRow[]>;
+  // Replaces all rows for the position with the given map: one
+  // row per permission, granted or not.
+  upsertPermissions(
     companyId: string,
     positionId: string,
-    levels: Record<FeatureModule, FeatureLevel>,
+    permissions: Record<Permission, boolean>,
   ): Promise<void>;
 }
 
@@ -917,7 +919,7 @@ export interface FeatureAccessProposalStore {
     positionId: string;
     proposerId: string;
     proposerRole: Role;
-    levels: Record<FeatureModule, FeatureLevel>;
+    permissions: Record<Permission, boolean>;
   }): Promise<ProposalRecord>;
   listPendingByCompany(
     companyId: string,

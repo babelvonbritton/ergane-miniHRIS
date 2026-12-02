@@ -3,33 +3,20 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import RoleBadge from "@/components/RoleBadge";
-import { FEATURE_MODULES } from "@/lib/access";
-import type {
-  FeatureLevel,
-  FeatureModule,
-  Role,
-} from "@/generated/client";
-import type { ModuleAccessMap } from "@/lib/feature-access";
+import { PERMISSION_CATALOG, type Permission } from "@/lib/permissions";
+import type { Role } from "@/generated/client";
 import { decideProposalAction } from "./actions";
 
-function levelLabelKey(level: FeatureLevel): string {
-  return level === "MANAGE"
-    ? "levelManage"
-    : level === "VIEW"
-      ? "levelView"
-      : "levelNone";
-}
-
 const MODULE_NAV_KEYS: Record<
-  FeatureModule,
+  string,
   "employees" | "attendance" | "leave" | "payroll" | "recruitment" | "settings"
 > = {
-  EMPLOYEES: "employees",
-  ATTENDANCE: "attendance",
-  LEAVE: "leave",
-  PAYROLL: "payroll",
-  RECRUITMENT: "recruitment",
-  SETTINGS: "settings",
+  employees: "employees",
+  attendance: "attendance",
+  leave: "leave",
+  payroll: "payroll",
+  recruitment: "recruitment",
+  settings: "settings",
 };
 
 export type PendingProposalProps = {
@@ -38,7 +25,7 @@ export type PendingProposalProps = {
   proposerName: string | null;
   proposerEmail: string;
   proposerRole: Role;
-  levels: ModuleAccessMap;
+  permissions: Record<Permission, boolean>;
   createdAt: string;
   canDecide: boolean;
 };
@@ -49,7 +36,7 @@ export default function PendingProposalRow({
   proposerName,
   proposerEmail,
   proposerRole,
-  levels,
+  permissions,
   createdAt,
   canDecide,
 }: PendingProposalProps) {
@@ -92,19 +79,30 @@ export default function PendingProposalRow({
         <span className="text-sm text-muted">{createdAt}</span>
       </div>
       <dl className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {FEATURE_MODULES.map((module) => (
-          <div
-            key={module}
-            className="flex items-baseline justify-between gap-2 rounded-lg border border-border px-3 py-1.5"
-          >
-            <dt className="text-sm font-medium">
-              {tNav(MODULE_NAV_KEYS[module])}
-            </dt>
-            <dd className="text-sm text-muted">
-              {t(levelLabelKey(levels[module]))}
-            </dd>
-          </div>
-        ))}
+        {PERMISSION_CATALOG.map(({ module, sections }) => {
+          const granted = sections.flatMap((section) =>
+            section.permissions.filter((permission) => permissions[permission]),
+          );
+          return (
+            <div
+              key={module}
+              className="rounded-lg border border-border px-3 py-1.5"
+            >
+              <dt className="text-sm font-medium">
+                {tNav(MODULE_NAV_KEYS[module])}
+              </dt>
+              {granted.length === 0 ? (
+                <dd className="text-sm text-muted">{t("noneGranted")}</dd>
+              ) : (
+                <dd className="text-sm text-muted">
+                  {granted
+                    .map((permission) => t(`permissions.${permission}`))
+                    .join(", ")}
+                </dd>
+              )}
+            </div>
+          );
+        })}
       </dl>
       {canDecide && (
         <div className="mt-3 flex gap-2">

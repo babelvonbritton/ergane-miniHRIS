@@ -61,9 +61,9 @@ export default async function Page({
   searchParams: Promise<{ page?: string }>;
 }) {
   const { id } = await params;
-  const { userId, companyId, access } = await requireAccess();
+  const { userId, companyId, permissions } = await requireAccess();
   enterTenantContext({ userId, companyId });
-  if (access.RECRUITMENT === "NONE") redirect("/app");
+  if (!permissions.has("recruitment.applicants.view")) redirect("/app");
   const t = await getTranslations("recruitment");
   const tStages = await getTranslations("stages");
   const stageLabel = (name: string) => {
@@ -80,7 +80,8 @@ export default async function Page({
   const timezone =
     (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
     "UTC";
-  const canManage = access.RECRUITMENT === "MANAGE";
+  const canHire = permissions.has("recruitment.applicants.hire");
+  const canDownloadCv = permissions.has("recruitment.applicants.downloadCv");
   const isHired = applicant.stageName === HIRED_STAGE_NAME;
   const page = parsePage((await searchParams).page);
   const historyPage = await audit.listByEntity(
@@ -122,7 +123,7 @@ export default async function Page({
             <span className="font-medium">{stageLabel(applicant.stageName)}</span>
           </p>
         </div>
-        {canManage && !isHired && (
+        {canHire && !isHired && (
           <Link
             href={`/app/recruitment/applicants/${applicant.id}/hire`}
             className="rounded-full bg-button-primary px-5 py-2.5 text-sm font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
@@ -137,7 +138,7 @@ export default async function Page({
         )}
       </div>
 
-      {applicant.cvKey && (
+      {applicant.cvKey && canDownloadCv && (
         <div className="mt-8 max-w-xl">
           <h2 className="text-sm font-medium">{t("cv")}</h2>
           <p className="mt-2">

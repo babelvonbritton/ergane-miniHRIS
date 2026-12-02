@@ -5,7 +5,7 @@ import {
   formatTime,
   toDateInput,
 } from "@/lib/attendance";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -26,7 +26,7 @@ export default async function Page({
 }) {
   const t = await getTranslations("attendance");
   const locale = await getLocale();
-  const { userId, companyId, access } = await requireModuleAccess("ATTENDANCE", "VIEW");
+  const { userId, companyId, permissions } = await requirePermission("attendance.self.view");
   enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const client = createPrismaClient();
@@ -35,7 +35,10 @@ export default async function Page({
   const timezone =
     (await new PrismaCompanyRepository(client).findTimezone(companyId)) ??
     "UTC";
-  const manage = access.ATTENDANCE === "MANAGE";
+  const manage = permissions.has("attendance.roster.view");
+  const canRecord = permissions.has("attendance.records.create");
+  const canEdit = permissions.has("attendance.records.edit");
+  const canDelete = permissions.has("attendance.records.delete");
   const own = await employees.findByUserId(userId, companyId);
   const date = params.date ?? toDateInput(new Date(), timezone);
   const { start, end } = dayRange(new Date(`${date}T00:00:00.000Z`));
@@ -108,7 +111,7 @@ export default async function Page({
         >
           {t("show")}
         </button>
-        {manage && (
+        {canRecord && (
           <Link
             href="/app/attendance/record"
             className="rounded-full border border-border px-5 py-2.5 text-sm font-medium hover:bg-surface-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
@@ -144,15 +147,17 @@ export default async function Page({
                   {record.method === "GPS" ? t("gps") : t("web")}
                 </p>
               </div>
-              {manage && (
+              {(canEdit || canDelete) && (
                 <div className="flex shrink-0 items-center gap-2">
-                  <Link
-                    href={`/app/attendance/${record.id}/edit`}
-                    className="rounded-full border border-border px-3 py-1.5 text-sm hover:bg-surface-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
-                  >
-                    {t("editRecord")}
-                  </Link>
-                  <HistoryDeleteButton id={record.id} />
+                  {canEdit && (
+                    <Link
+                      href={`/app/attendance/${record.id}/edit`}
+                      className="rounded-full border border-border px-3 py-1.5 text-sm hover:bg-surface-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+                    >
+                      {t("editRecord")}
+                    </Link>
+                  )}
+                  {canDelete && <HistoryDeleteButton id={record.id} />}
                 </div>
               )}
             </li>

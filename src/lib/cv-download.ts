@@ -1,21 +1,17 @@
-// Who may download an applicant's CV: anyone who may view
-// recruitment in that company, and only when the applicant
-// actually has a CV stored. The route handler streams the file
-// back after these checks; no CV is ever served from a public
-// Blob URL.
-import type { FeatureLevel } from "@/generated/client";
-import { meetsLevel } from "./feature-access";
-
+// Who may download an applicant's CV: anyone who holds the CV
+// download permission in that company, and only when the
+// applicant actually has a CV stored. The route handler streams
+// the file back after these checks; no CV is ever served from a
+// public Blob URL.
 export type CvDownloadDecision =
   | { ok: true }
   | { ok: false; error: "forbidden" | "notFound" | "noCv" };
 
 export function authorizeCvDownload(
-  recruitmentLevel: FeatureLevel,
+  mayDownloadCv: boolean,
   applicant: { cvKey: string | null } | null,
 ): CvDownloadDecision {
-  if (!meetsLevel(recruitmentLevel, "VIEW"))
-    return { ok: false, error: "forbidden" };
+  if (!mayDownloadCv) return { ok: false, error: "forbidden" };
   if (!applicant) return { ok: false, error: "notFound" };
   if (!applicant.cvKey) return { ok: false, error: "noCv" };
   return { ok: true };

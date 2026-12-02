@@ -24,9 +24,9 @@ export default async function Page({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const { userId, companyId, access } = await requireAccess();
+  const { userId, companyId, permissions } = await requireAccess();
   enterTenantContext({ userId, companyId });
-  if (access.RECRUITMENT === "NONE") redirect("/app");
+  if (!permissions.has("recruitment.postings.view")) redirect("/app");
   const t = await getTranslations("recruitment");
   const tStages = await getTranslations("stages");
   const locale = await getLocale();
@@ -73,7 +73,8 @@ export default async function Page({
     const qs = next.toString();
     return qs ? `/app/recruitment/${id}?${qs}` : `/app/recruitment/${id}`;
   };
-  const canManage = access.RECRUITMENT === "MANAGE";
+  const canEdit = permissions.has("recruitment.postings.edit");
+  const canMove = permissions.has("recruitment.applicants.move");
   return (
     <div>
       <Link
@@ -120,7 +121,7 @@ export default async function Page({
               `status${posting.status === "DRAFT" ? "Draft" : posting.status === "PUBLISHED" ? "Published" : "Closed"}`,
             )}
           />
-          {canManage && (
+          {canEdit && (
             <Link
               href={`/app/recruitment/${posting.id}/edit`}
               className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
@@ -184,7 +185,7 @@ export default async function Page({
                             {applicant.email}
                           </p>
                         </div>
-                        {canManage && (
+                        {canMove && (
                           <div className="w-48">
                             <StageMoveSelect
                               applicantId={applicant.id}

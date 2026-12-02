@@ -1,27 +1,27 @@
-// Feature access: proposing per-position module levels, and the
+// Feature access: proposing per-position permissions, and the
 // approval workflow that lets them take effect. Every function
 // verifies the company boundary and the proposer's rights before
 // writing, and writes its own audit row, so the server actions
 // stay thin.
-import type { FeatureLevel, FeatureModule, Role } from "@/generated/client";
-import { FEATURE_MODULES, levelRank } from "./access";
+import type { Role } from "@/generated/client";
 import {
   canApproveProposal,
-  type ModuleAccessMap,
-} from "./feature-access";
+  permissionsAboveOwnAccess,
+  type Permission,
+} from "./permissions";
 import { ProposalNotPendingError } from "./repositories";
 import type {
   AuditLogWriter,
   EmployeeStore,
   FeatureAccessProposalStore,
-  PositionFeatureAccessStore,
+  PositionPermissionStore,
   PositionStore,
 } from "./repositories";
 
 export type FeatureAccessDeps = {
   positions: PositionStore;
   employees: Pick<EmployeeStore, "listHoldersByPosition">;
-  access: PositionFeatureAccessStore;
+  access: PositionPermissionStore;
   proposals: FeatureAccessProposalStore;
   audit: AuditLogWriter;
 };
@@ -30,7 +30,7 @@ export type FeatureAccessContext = {
   companyId: string;
   actorId: string;
   actorRole: Role;
-  actorAccess: ModuleAccessMap;
+  actorPermissions: ReadonlySet<Permission>;
 };
 
 // Who may propose for a position: the Owner, C-Level, Director
@@ -53,17 +53,6 @@ export function canProposeForPosition(
   return holders.every((holder) => holder.role === null || holder.role === "EMPLOYEE");
 }
 
-// The modules where the proposed map sits above the proposer's
-// own effective level. Nobody may grant a level above their own.
-export function levelsAboveOwnAccess(
-  levels: Record<FeatureModule, FeatureLevel>,
-  actorAccess: ModuleAccessMap,
-): FeatureModule[] {
-  return FEATURE_MODULES.filter(
-    (module) => levelRank(levels[module]) > levelRank(actorAccess[module]),
-  );
-}
-
 export type ProposeFeatureAccessError =
   | "notFound"
   | "notAllowed"
@@ -74,18 +63,18 @@ export type ProposeFeatureAccessResult =
   | { ok: true; mode: "proposed"; proposalId: string }
   | { ok: false; error: ProposeFeatureAccessError };
 
-// Saving a position's levels: the Owner applies them at once,
-// everyone else files a proposal that sits pending until a
-// higher-level user approves it.
+// Saving a position's permissions: the Owner applies them at
+// once, everyone else files a proposal that sits pending until
+// a higher-level user approves it.
 export async function proposeFeatureAccess(
   deps: FeatureAccessDeps,
   context: FeatureAccessContext,
   input: {
     positionId: string;
-    levels: Record<FeatureModule, FeatureLevel>;
+    permissions: Record<Permission, boolean>;
   },
 ): Promise<ProposeFeatureAccessResult> {
-  const { companyId, actorId, actorRole, actorAccess } = context;
+  const { companyId, actorId, actorRole, actorPermissions } = context;
   const position = await deps.positions.findById(input.positionId, companyId);
   if (!position) return { ok: false, error: "notFound" };
   const holders = await deps.employees.listHoldersByPosition(
@@ -95,18 +84,22 @@ export async function proposeFeatureAccess(
   if (!canProposeForPosition(actorRole, holders)) {
     return { ok: false, error: "notAllowed" };
   }
-  if (levelsAboveOwnAccess(input.levels, actorAccess).length > 0) {
+  if (permissionsAboveOwnAccess(input.permissions, actorPermissions).length > 0) {
     return { ok: false, error: "aboveOwnAccess" };
   }
   if (actorRole === "OWNER") {
-    await deps.access.upsertLevels(companyId, input.positionId, input.levels);
+    await deps.access.upsertPermissions(
+      companyId,
+      input.positionId,
+      input.permissions,
+    );
     await deps.audit.write({
       actorId,
       companyId,
       action: "featureAccess.apply",
-      entity: "PositionFeatureAccess",
+      entity: "PositionPermission",
       entityId: input.positionId,
-      after: { position: position.name, levels: input.levels },
+      after: { position: position.name, permissions: input.permissions },
     });
     return { ok: true, mode: "applied" };
   }
@@ -115,7 +108,7 @@ export async function proposeFeatureAccess(
     positionId: input.positionId,
     proposerId: actorId,
     proposerRole: actorRole,
-    levels: input.levels,
+    permissions: input.permissions,
   });
   await deps.audit.write({
     actorId,
@@ -123,7 +116,7 @@ export async function proposeFeatureAccess(
     action: "featureAccess.propose",
     entity: "FeatureAccessProposal",
     entityId: proposal.id,
-    after: { position: position.name, levels: input.levels },
+    after: { position: position.name, permissions: input.permissions },
   });
   return { ok: true, mode: "proposed", proposalId: proposal.id };
 }
@@ -136,7 +129,7 @@ export type DecideProposalResult =
 
 // Deciding a pending proposal: the approver must be a different
 // user whose role is strictly higher than the proposer's.
-// Approving applies the proposed levels at once; rejecting
+// Approving applies the proposed permissions at once; rejecting
 // changes nothing.
 export async function decideProposal(
   deps: FeatureAccessDeps,
@@ -162,8 +155,8 @@ export async function decideProposal(
   if (input.decision === "approve") {
     // The mark goes first: it is guarded on the PENDING status,
     // so a concurrent approver is refused here, before any
-    // level is applied. The caller runs the whole decision in
-    // one transaction, so a failure later rolls the mark back.
+    // permission is applied. The caller runs the whole decision
+    // in one transaction, so a failure later rolls the mark back.
     try {
       await deps.proposals.decide(
         proposal.id,
@@ -177,10 +170,10 @@ export async function decideProposal(
       }
       throw error;
     }
-    await deps.access.upsertLevels(
+    await deps.access.upsertPermissions(
       companyId,
       proposal.positionId,
-      proposal.levels,
+      proposal.permissions,
     );
     await deps.audit.write({
       actorId,
@@ -190,18 +183,18 @@ export async function decideProposal(
       entityId: proposal.id,
       after: {
         position: proposal.positionName,
-        levels: proposal.levels,
+        permissions: proposal.permissions,
       },
     });
     await deps.audit.write({
       actorId,
       companyId,
       action: "featureAccess.apply",
-      entity: "PositionFeatureAccess",
+      entity: "PositionPermission",
       entityId: proposal.positionId,
       after: {
         position: proposal.positionName,
-        levels: proposal.levels,
+        permissions: proposal.permissions,
       },
     });
     return { ok: true };
@@ -220,7 +213,7 @@ export async function decideProposal(
     action: "featureAccess.reject",
     entity: "FeatureAccessProposal",
     entityId: proposal.id,
-    after: { position: proposal.positionName, levels: proposal.levels },
+    after: { position: proposal.positionName, permissions: proposal.permissions },
   });
   return { ok: true };
 }

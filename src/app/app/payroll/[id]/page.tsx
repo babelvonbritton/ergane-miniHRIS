@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { buildPaycheckDocument, paycheckLabels } from "@/lib/paycheck";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
@@ -26,7 +26,7 @@ export default async function Page({
   searchParams: Promise<{ page?: string }>;
 }) {
   const { id } = await params;
-  const { userId, role, companyId, access } = await requireModuleAccess("PAYROLL", "VIEW");
+  const { userId, role, companyId, permissions } = await requirePermission("payroll.runs.view");
   enterTenantContext({ userId, companyId });
   if (role === "EMPLOYEE") redirect("/app/payroll");
   const t = await getTranslations("payroll");
@@ -35,7 +35,8 @@ export default async function Page({
   const users = new PrismaUserRepository(client);
   const employees = new PrismaEmployeeRepository(client);
   const payroll = new PrismaPayrollRepository(client);
-  const canManage = access.PAYROLL === "MANAGE";
+  const canFinalize = permissions.has("payroll.runs.finalize");
+  const canPreviewPaycheck = permissions.has("payroll.paychecks.view");
   const run = await payroll.findRunById(id, companyId);
   if (!run) notFound();
   const timezone =
@@ -184,7 +185,7 @@ export default async function Page({
                   <td className="px-4 py-3 text-right font-medium">
                     {formatIDR(slip.net, locale)}
                   </td>
-                  {run.status === "FINALIZED" && (
+                  {run.status === "FINALIZED" && canPreviewPaycheck && (
                     <td className="px-4 py-3 text-right">
                       <PaycheckPreview
                         document={buildPaycheckDocument({
@@ -214,7 +215,7 @@ export default async function Page({
         params={{}}
       />
 
-      {canManage && run.status === "DRAFT" && (
+      {canFinalize && run.status === "DRAFT" && (
         <div>
           <p className="mt-6 text-sm text-muted">{t("finalizeHint")}</p>
           <FinalizeButton id={run.id} />

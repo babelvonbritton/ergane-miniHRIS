@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import type { Session } from "next-auth";
 import { auth, type Role } from "@/auth";
-import type { FeatureLevel, FeatureModule } from "@/generated/client";
 import {
   isOwnerAnywhere,
   resolveCompanyContext,
@@ -9,11 +8,7 @@ import {
 } from "./company-context";
 import { loadEffectiveAccess } from "./effective-access";
 import { enterTenantContext } from "./tenant-context";
-import {
-  canAdministerLeave,
-  meetsLevel,
-  type ModuleAccessMap,
-} from "./feature-access";
+import type { Permission } from "./permissions";
 
 export type { CompanyContext };
 
@@ -48,16 +43,16 @@ export async function requireOwnerAnywhere(): Promise<CompanyContext> {
 }
 
 export type AccessContext = CompanyContext & {
-  access: ModuleAccessMap;
-  // The modules this user's position set explicitly, so a gate
-  // can tell a granted level from a template level.
-  explicit: ReadonlySet<FeatureModule>;
+  permissions: ReadonlySet<Permission>;
+  // The permissions this user's position granted with a row, so
+  // a gate can tell a granted permission from a template one.
+  explicit: ReadonlySet<Permission>;
 };
 
-// The caller's company context with their effective access: the
-// role template with their position's rows winning per module.
-// Pages that show or hide things by level use this; pages that
-// only need the gate use requireModuleAccess.
+// The caller's company context with their effective permissions:
+// the role template with their position's rows winning per
+// permission. Pages that show or hide things by permission use
+// this; pages that only need the gate use requirePermission.
 export async function requireAccess(): Promise<AccessContext> {
   const context = await requireCompany();
   // The position lookup below runs under the full company:
@@ -69,39 +64,24 @@ export async function requireAccess(): Promise<AccessContext> {
     userId: context.userId,
     companyId: context.companyId,
   });
-  const { access, explicit } = await loadEffectiveAccess(
+  const { permissions, explicit } = await loadEffectiveAccess(
     context.userId,
     context.role,
     context.companyId,
   );
-  return { ...context, access, explicit };
+  return { ...context, permissions, explicit };
 }
 
-// The module gate: the caller's effective level for the module
-// must reach the minimum, or they go back to the dashboard.
-export async function requireModuleAccess(
-  module: FeatureModule,
-  minLevel: FeatureLevel,
+// The permission gate: the caller must hold at least one of the
+// given permissions, or they go back to the dashboard. Most call
+// sites pass exactly one; the payroll list passes two, because
+// it shows runs to run viewers and own payslips to payslip
+// viewers.
+export async function requirePermission(
+  ...permissions: Permission[]
 ): Promise<AccessContext> {
   const context = await requireAccess();
-  if (!meetsLevel(context.access[module], minLevel)) redirect("/app");
-  return context;
-}
-
-// The leave-administration gate: recording for others, cancelling
-// for others, and managing leave types are an HR job, not a
-// manager's. Managers keep deciding requests (LEAVE manage); only
-// the HR+ tier, or a position row that explicitly set LEAVE to
-// MANAGE, administers leave.
-export async function requireLeaveAdmin(): Promise<AccessContext> {
-  const context = await requireAccess();
-  if (
-    !canAdministerLeave(
-      context.role,
-      context.access.LEAVE,
-      context.explicit.has("LEAVE"),
-    )
-  )
+  if (!permissions.some((permission) => context.permissions.has(permission)))
     redirect("/app");
   return context;
 }

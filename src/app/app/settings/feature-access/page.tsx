@@ -2,15 +2,16 @@ import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { formatDateTime } from "@/lib/attendance";
 import { requireCompany } from "@/lib/auth-helpers";
-import { canApproveProposal, positionFormLevels } from "@/lib/feature-access";
+import { loadEffectiveAccess } from "@/lib/effective-access";
 import { canProposeForPosition } from "@/lib/feature-access-management";
+import { canApproveProposal, positionFormPermissions } from "@/lib/permissions";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
   PrismaCompanyRepository,
   PrismaEmployeeRepository,
   PrismaFeatureAccessProposalRepository,
-  PrismaPositionFeatureAccessRepository,
+  PrismaPositionPermissionRepository,
   PrismaPositionRepository,
 } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
@@ -34,7 +35,7 @@ export default async function FeatureAccessPage({
   const companies = new PrismaCompanyRepository(client);
   const positions = new PrismaPositionRepository(client);
   const employees = new PrismaEmployeeRepository(client);
-  const access = new PrismaPositionFeatureAccessRepository(client);
+  const access = new PrismaPositionPermissionRepository(client);
   const proposals = new PrismaFeatureAccessProposalRepository(client);
   const page = parsePage(params.page);
   const proposalPage = parsePage(params.proposalPage);
@@ -49,6 +50,11 @@ export default async function FeatureAccessPage({
   const positionRows = positionPage.items;
   const pending = proposalPageResult.items;
   const timezone = profile?.timezone ?? "UTC";
+  const { permissions: actorPermissions } = await loadEffectiveAccess(
+    userId,
+    role,
+    companyId,
+  );
   const positionViews = await Promise.all(
     positionRows.map(async (position) => {
       const [holders, rows] = await Promise.all([
@@ -59,11 +65,11 @@ export default async function FeatureAccessPage({
         position,
         holders,
         rows,
-        levels: positionFormLevels(
+        permissions: positionFormPermissions(
           rows,
           holders.map((holder) => holder.role),
         ),
-        storedModules: rows.map((row) => row.module),
+        storedPermissions: rows.map((row) => row.permission),
         editable: canProposeForPosition(
           role,
           holders.map((holder) => ({ role: holder.role })),
@@ -89,7 +95,7 @@ export default async function FeatureAccessPage({
                 proposerName={proposal.proposerName}
                 proposerEmail={proposal.proposerEmail}
                 proposerRole={proposal.proposerRole}
-                levels={proposal.levels}
+                permissions={proposal.permissions}
                 createdAt={formatDateTime(
                   proposal.createdAt,
                   locale,
@@ -124,8 +130,9 @@ export default async function FeatureAccessPage({
               positionId={view.position.id}
               positionName={view.position.name}
               holders={view.holders}
-              initialLevels={view.levels}
-              storedModules={view.storedModules}
+              initialPermissions={view.permissions}
+              storedPermissions={view.storedPermissions}
+              actorPermissions={actorPermissions}
               editable={view.editable}
             />
           ))

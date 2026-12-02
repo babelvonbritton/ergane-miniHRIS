@@ -1,6 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { assignableRoles } from "@/lib/access";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -21,7 +21,7 @@ export default async function SettingsUsersPage({
 }: {
   searchParams: Promise<{ usersPage?: string; invPage?: string }>;
 }) {
-  const { userId, role, companyId } = await requireModuleAccess("SETTINGS", "MANAGE");
+  const { userId, role, companyId } = await requirePermission("settings.users.view");
   enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const t = await getTranslations("settings");

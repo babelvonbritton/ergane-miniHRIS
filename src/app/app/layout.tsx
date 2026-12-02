@@ -10,6 +10,7 @@ import { signOutAction } from "@/lib/actions";
 import { requireCompany, requireSession } from "@/lib/auth-helpers";
 import { isOwnerAnywhere } from "@/lib/company-context";
 import { loadEffectiveAccess } from "@/lib/effective-access";
+import { permissionsOfModule } from "@/lib/permissions";
 import { maskEmail } from "@/lib/mask-email";
 import { enterTenantContext } from "@/lib/tenant-context";
 
@@ -29,16 +30,30 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     cookieStore.get("ergane-sidebar")?.value === "collapsed";
   // The sidebar only shows what this user may open. Showing a
   // link the page then refuses just flashes the user back to the
-  // dashboard, so a module sits out here whenever its effective
-  // level is none.
-  const { access } = await loadEffectiveAccess(
+  // dashboard, so a module sits out here whenever the user holds
+  // no permission in it at all. Settings is the exception: the
+  // feature access page is open to managers by role, but the
+  // sidebar link only appears for the settings pages that were
+  // always gated on manage.
+  const { permissions } = await loadEffectiveAccess(
     context.userId,
     context.role,
     context.companyId,
   );
+  const hasAny = (module: "employees" | "attendance" | "leave" | "payroll" | "recruitment") =>
+    permissionsOfModule(module).some((permission) =>
+      permissions.has(permission),
+    );
+  const hasSettingsLink = (
+    [
+      "settings.profile.view",
+      "settings.users.view",
+      "settings.audit.view",
+    ] as const
+  ).some((permission) => permissions.has(permission));
   const links = [
     { href: "/app", label: tNav("dashboard"), icon: "dashboard" as const },
-    ...(access.EMPLOYEES !== "NONE"
+    ...(hasAny("employees")
       ? [
           {
             href: "/app/employees",
@@ -47,7 +62,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    ...(access.ATTENDANCE !== "NONE"
+    ...(hasAny("attendance")
       ? [
           {
             href: "/app/attendance",
@@ -56,10 +71,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    ...(access.LEAVE !== "NONE"
+    ...(hasAny("leave")
       ? [{ href: "/app/leave", label: tNav("leave"), icon: "leave" as const }]
       : []),
-    ...(access.PAYROLL !== "NONE"
+    ...(hasAny("payroll")
       ? [
           {
             href: "/app/payroll",
@@ -68,7 +83,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    ...(access.RECRUITMENT !== "NONE"
+    ...(hasAny("recruitment")
       ? [
           {
             href: "/app/recruitment",
@@ -77,7 +92,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    ...(access.SETTINGS !== "NONE"
+    ...(hasSettingsLink
       ? [
           {
             href: "/app/settings",

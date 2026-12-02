@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { buildPaycheckDocument, paycheckLabels } from "@/lib/paycheck";
 import { formatIDR, formatPeriod } from "@/lib/payroll";
 import { createPrismaClient } from "@/lib/prisma";
@@ -29,7 +29,7 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { userId, role, companyId } = await requireModuleAccess("PAYROLL", "VIEW");
+  const { userId, role, companyId, permissions } = await requirePermission("payroll.payslips.view");
   enterTenantContext({ userId, companyId });
   const t = await getTranslations("payroll");
   const locale = await getLocale();
@@ -71,7 +71,9 @@ export default async function Page({
           {slip.employeeName} ({slip.employeeCode})
         </h1>
         <div className="flex flex-wrap gap-2">
-          {paycheckDoc && <PaycheckPreview document={paycheckDoc} />}
+          {paycheckDoc && permissions.has("payroll.paychecks.view") && (
+            <PaycheckPreview document={paycheckDoc} />
+          )}
           <Link
             href={backHref}
             className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"

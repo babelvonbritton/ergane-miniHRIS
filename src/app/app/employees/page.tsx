@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { EmploymentStatus } from "@/generated/client";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { createPrismaClient } from "@/lib/prisma";
 import {
@@ -26,7 +26,9 @@ export default async function Page({
     page?: string;
   }>;
 }) {
-  const { userId, role, companyId, access } = await requireModuleAccess("EMPLOYEES", "VIEW");
+  const { userId, role, companyId, permissions } = await requirePermission(
+    "employees.directory.view",
+  );
   enterTenantContext({ userId, companyId });
   const params = await searchParams;
   const t = await getTranslations("employees");
@@ -66,7 +68,8 @@ export default async function Page({
   ]);
   const rows = employeePage.items;
   const departmentRows = departmentPage.items;
-  const canManage = access.EMPLOYEES === "MANAGE";
+  const canViewOrganization = permissions.has("employees.organization.view");
+  const canCreate = permissions.has("employees.directory.create");
   const searched = Boolean(
     params.q?.trim() || status || params.departmentId,
   );
@@ -74,20 +77,24 @@ export default async function Page({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-bold">{t("title")}</h1>
-        {canManage && (
+        {(canViewOrganization || canCreate) && (
           <div className="flex flex-wrap gap-2">
-            <Link
-              href="/app/employees/organization"
-              className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
-            >
-              {t("organization")}
-            </Link>
-            <Link
-              href="/app/employees/new"
-              className="rounded-full bg-button-primary px-4 py-2 text-sm font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
-            >
-              {t("addEmployee")}
-            </Link>
+            {canViewOrganization && (
+              <Link
+                href="/app/employees/organization"
+                className="rounded-full border border-border px-4 py-2 text-sm hover:bg-border/50 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+              >
+                {t("organization")}
+              </Link>
+            )}
+            {canCreate && (
+              <Link
+                href="/app/employees/new"
+                className="rounded-full bg-button-primary px-4 py-2 text-sm font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
+              >
+                {t("addEmployee")}
+              </Link>
+            )}
           </div>
         )}
       </div>

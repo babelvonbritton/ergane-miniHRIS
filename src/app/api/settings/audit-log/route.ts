@@ -18,12 +18,12 @@ export async function GET(): Promise<Response> {
   if (!context) return new Response("Unauthorized", { status: 401 });
   enterTenantContext({ userId: context.userId, companyId: context.companyId });
   const companyId = context.companyId;
-  const { access } = await loadEffectiveAccess(
+  const { permissions } = await loadEffectiveAccess(
     context.userId,
     context.role,
     companyId,
   );
-  if (access.SETTINGS !== "MANAGE") {
+  if (!permissions.has("settings.audit.view")) {
     return new Response("Forbidden", { status: 403 });
   }
   const client = createPrismaClient();

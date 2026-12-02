@@ -4,25 +4,24 @@ import {
   cvDownloadFilename,
 } from "../src/lib/cv-download";
 
-test("anyone who may view recruitment may download a stored CV", () => {
+test("anyone who holds the CV download permission may download a stored CV", () => {
   const applicant = { cvKey: "cvs/posting-1/a.pdf" };
-  expect(authorizeCvDownload("VIEW", applicant)).toEqual({ ok: true });
-  expect(authorizeCvDownload("MANAGE", applicant)).toEqual({ ok: true });
+  expect(authorizeCvDownload(true, applicant)).toEqual({ ok: true });
 });
 
-test("no recruitment access means no CV download", () => {
-  expect(authorizeCvDownload("NONE", { cvKey: "cvs/posting-1/a.pdf" })).toEqual({
+test("without the permission there is no CV download", () => {
+  expect(authorizeCvDownload(false, { cvKey: "cvs/posting-1/a.pdf" })).toEqual({
     ok: false,
     error: "forbidden",
   });
 });
 
 test("a missing applicant or a missing CV is refused", () => {
-  expect(authorizeCvDownload("VIEW", null)).toEqual({
+  expect(authorizeCvDownload(true, null)).toEqual({
     ok: false,
     error: "notFound",
   });
-  expect(authorizeCvDownload("VIEW", { cvKey: null })).toEqual({
+  expect(authorizeCvDownload(true, { cvKey: null })).toEqual({
     ok: false,
     error: "noCv",
   });

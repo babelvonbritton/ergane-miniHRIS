@@ -1,13 +1,13 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { requireModuleAccess } from "@/lib/auth-helpers";
+import { requirePermission } from "@/lib/auth-helpers";
 import { createPrismaClient } from "@/lib/prisma";
 import { PrismaCompanyRepository } from "@/lib/prisma-repositories";
 import { enterTenantContext } from "@/lib/tenant-context";
 import SettingsForm from "../SettingsForm";
 
 export default async function Page() {
-  const { userId, companyId } = await requireModuleAccess("PAYROLL", "MANAGE");
+  const { userId, companyId } = await requirePermission("payroll.settings.view");
   enterTenantContext({ userId, companyId });
   const t = await getTranslations("payroll");
   const client = createPrismaClient();

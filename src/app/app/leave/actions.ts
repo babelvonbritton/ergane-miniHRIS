@@ -3,8 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { LeaveStatus } from "@/generated/client";
-import { requireAccess, requireLeaveAdmin } from "@/lib/auth-helpers";
-import { canAdministerLeave } from "@/lib/feature-access";
+import { requireAccess, requirePermission } from "@/lib/auth-helpers";
 import { parseUtcDate } from "@/lib/leave";
 import {
   validateLeaveForm,
@@ -74,21 +73,18 @@ export async function requestLeave(
   prevState: LeaveFormState,
   formData: FormData,
 ): Promise<LeaveFormState> {
-  const { userId, role, companyId, access, explicit } =
-    await requireAccess();
+  const { userId, companyId, permissions } = await requireAccess();
   enterTenantContext({ userId, companyId });
   const values = readLeaveValues(formData);
-  if (access.LEAVE === "NONE") {
+  const forOthers = Boolean(values.employeeId);
+  if (
+    forOthers
+      ? !permissions.has("leave.requests.requestForOthers")
+      : !permissions.has("leave.requests.request")
+  ) {
     return { ok: false, errors: { form: "notAllowed" }, values };
   }
   const errors = validateLeaveForm(values);
-  const forOthers = Boolean(values.employeeId);
-  if (
-    forOthers &&
-    !canAdministerLeave(role, access.LEAVE, explicit.has("LEAVE"))
-  ) {
-    errors.employeeId = "notAllowed";
-  }
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
   const startDate = parseUtcDate(values.startDate) as Date;
   const endDate = parseUtcDate(values.endDate) as Date;
@@ -137,9 +133,10 @@ export async function decideLeave(
   id: string,
   decision: "approve" | "reject",
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId, companyId, access } = await requireAccess();
+  const { userId, companyId, permissions } = await requireAccess();
   enterTenantContext({ userId, companyId });
-  if (access.LEAVE !== "MANAGE") return { ok: false, error: "notAllowed" };
+  if (!permissions.has("leave.requests.decide"))
+    return { ok: false, error: "notAllowed" };
   const { leave, audit } = stores();
   const before = await leave.findById(id, companyId);
   if (!before) return { ok: false, error: "notFound" };
@@ -167,18 +164,17 @@ export async function decideLeave(
 export async function cancelLeave(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { userId, role, companyId, access, explicit } =
-    await requireAccess();
+  const { userId, companyId, permissions } = await requireAccess();
   enterTenantContext({ userId, companyId });
-  if (access.LEAVE === "NONE") return { ok: false, error: "notAllowed" };
   const { employees, leave, audit } = stores();
   const before = await leave.findById(id, companyId);
   if (!before) return { ok: false, error: "notFound" };
   const own = await employees.findByUserId(userId, companyId);
   const isRequester = own?.id === before.employeeId;
   if (
-    !isRequester &&
-    !canAdministerLeave(role, access.LEAVE, explicit.has("LEAVE"))
+    isRequester
+      ? !permissions.has("leave.requests.cancelOwn")
+      : !permissions.has("leave.requests.cancelOthers")
   ) {
     return { ok: false, error: "notAllowed" };
   }
@@ -213,7 +209,7 @@ export async function createLeaveType(
   prevState: LeaveTypeFormState,
   formData: FormData,
 ): Promise<LeaveTypeFormState> {
-  const { userId, companyId } = await requireLeaveAdmin();
+  const { userId, companyId } = await requirePermission("leave.types.manage");
   enterTenantContext({ userId, companyId });
   const values = readLeaveTypeValues(formData);
   const errors = validateLeaveTypeForm(values);
@@ -244,7 +240,7 @@ export async function renameLeaveType(
   prevState: LeaveTypeFormState,
   formData: FormData,
 ): Promise<LeaveTypeFormState> {
-  const { userId, companyId } = await requireLeaveAdmin();
+  const { userId, companyId } = await requirePermission("leave.types.manage");
   enterTenantContext({ userId, companyId });
   const values = readLeaveTypeValues(formData);
   const errors = validateLeaveTypeForm(values);
@@ -280,7 +276,7 @@ export async function renameLeaveType(
 export async function deleteLeaveType(
   id: string,
 ): Promise<LeaveTypeFormState> {
-  const { userId, companyId } = await requireLeaveAdmin();
+  const { userId, companyId } = await requirePermission("leave.types.manage");
   enterTenantContext({ userId, companyId });
   const { leaveTypes, audit } = stores();
   const { items: rows } = await leaveTypes.listByCompany(companyId);
