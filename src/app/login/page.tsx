@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import ErganeLockup from "@/components/ErganeLockup";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import LoginSignInButton from "@/components/LoginSignInButton";
 import ThemeToggle from "@/components/ThemeToggle";
 import { signInWithGoogle } from "@/lib/actions";
 
@@ -18,12 +19,7 @@ export default async function LoginPage() {
         <h1 className="text-xl font-semibold">{t("title")}</h1>
         <p className="text-sm text-muted">{t("descriptor")}</p>
         <form action={signInWithGoogle}>
-          <button
-            type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-button-primary px-5 py-3 font-medium text-button-primary-text hover:bg-button-primary-hover motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]"
-          >
-            {t("googleButton")}
-          </button>
+          <LoginSignInButton label={t("googleButton")} />
         </form>
       </div>
       <div className="flex items-center gap-2">

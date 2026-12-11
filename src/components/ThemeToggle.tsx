@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import type { KeyboardEvent } from "react";
 import { useTranslations } from "next-intl";
+import { startPressPulse } from "@/lib/press-pulse";
 
 const STORAGE_KEY = "ergane-color-scheme";
 
@@ -28,6 +30,7 @@ function applyScheme(scheme: "light" | "dark") {
 
 export default function ThemeToggle() {
   const t = useTranslations("theme");
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     function onStorage(event: StorageEvent) {
@@ -46,11 +49,20 @@ export default function ThemeToggle() {
     applyScheme(target);
   }
 
+  function pulseOnKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "Enter" || event.key === " ") {
+      startPressPulse(buttonRef.current);
+    }
+  }
+
   return (
     <button
+      ref={buttonRef}
       type="button"
-      className="theme-toggle rounded-full border border-border motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+      className="theme-toggle press-pulse rounded-full border border-border"
       onClick={toggle}
+      onPointerDown={() => startPressPulse(buttonRef.current)}
+      onKeyDown={pulseOnKey}
     >
       <span className="theme-toggle-knob" aria-hidden="true">
         <span className="theme-option-dark">☾</span>

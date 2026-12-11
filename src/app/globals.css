@@ -123,10 +123,14 @@ button {
   padding: 0;
   background: color-mix(in oklab, var(--ergane-navy) 10%, transparent);
   cursor: pointer;
+  transition:
+    background-color 200ms ease,
+    box-shadow 200ms ease;
 }
 
 .theme-toggle:hover {
-  background: color-mix(in oklab, var(--ergane-navy) 18%, transparent);
+  background: color-mix(in oklab, var(--ergane-navy) 24%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
 :root[data-theme="dark"] .theme-toggle {
@@ -134,7 +138,8 @@ button {
 }
 
 :root[data-theme="dark"] .theme-toggle:hover {
-  background: color-mix(in oklab, var(--ergane-ivory) 22%, transparent);
+  background: color-mix(in oklab, var(--ergane-ivory) 28%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
 .theme-toggle-knob {
@@ -162,7 +167,9 @@ button {
 
 @media (prefers-reduced-motion: no-preference) {
   .theme-toggle-knob {
-    transition: transform 200ms ease;
+    transition:
+      transform 200ms ease,
+      scale 160ms ease-out;
   }
 }
 
@@ -180,6 +187,88 @@ button {
 
 :root[data-theme="dark"] .theme-toggle .theme-option-light {
   display: inline-flex;
+}
+
+/* Login press feedback: the sign-in button and theme toggle each
+   get a distinct hover, press and pulse state. The global
+   `body *` rule only transitions color properties, which would
+   snap the scale, so these rules name their own transitions and
+   win on specificity. Color and shadow transitions stay on for
+   reduced-motion users; scale, lift and the pulse ring are
+   motion, so they only apply under no-preference. */
+.login-signin {
+  transition:
+    background-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.login-signin:hover {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--accent) 60%, transparent),
+    0 8px 20px color-mix(in oklab, var(--foreground) 22%, transparent);
+}
+
+.press-pulse {
+  position: relative;
+}
+
+.press-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes press-ring {
+  from {
+    opacity: 0.55;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.14;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-signin {
+    transition:
+      background-color 200ms ease,
+      box-shadow 200ms ease,
+      scale 160ms ease-out,
+      translate 160ms ease-out;
+  }
+
+  .login-signin:hover {
+    translate: 0 -1px;
+  }
+
+  .login-signin:active {
+    scale: 0.97;
+    translate: 0;
+  }
+
+  .press-pulse.is-pulsing::after {
+    animation: press-ring 450ms ease-out;
+  }
+
+  .theme-toggle {
+    transition:
+      background-color 200ms ease,
+      box-shadow 200ms ease,
+      scale 160ms ease-out;
+  }
+
+  .theme-toggle:active {
+    scale: 0.95;
+  }
+
+  .theme-toggle:hover .theme-toggle-knob {
+    scale: 1.08;
+  }
 }
 
 .ergane-lockup-dark {
